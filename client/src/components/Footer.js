@@ -5,7 +5,7 @@ export default function Footer() {
   return (
     <footer className={styles.footer}>
       <div className={styles.inner}>
-        <span>HungryBeast — Online Food Delivery System (Phase 1 Customer Module)</span>
+        <span>HungryBeast — Online Food Delivery System -developed  by Toshita</span>
         <div className={styles.links}>
           <Link href="/menu">Menu</Link>
           <Link href="/cart">Cart</Link>
