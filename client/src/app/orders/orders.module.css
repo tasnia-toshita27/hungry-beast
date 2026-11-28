@@ -1,0 +1,62 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.orderCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--transition);
+}
+
+.orderCard:hover {
+  border-color: var(--border-strong);
+}
+
+.orderTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.orderNumber {
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.orderMeta {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.orderRight {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.amount {
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+@media (max-width: 720px) {
+  .orderCard {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .orderRight {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

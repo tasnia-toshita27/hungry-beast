@@ -1,0 +1,123 @@
+.hero {
+  padding: 28px 0 36px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 32px;
+}
+
+.eyebrow {
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+
+.heroTitle {
+  margin: 0 0 12px;
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  max-width: 660px;
+}
+
+.heroSubtitle {
+  margin: 0 0 24px;
+  color: var(--text-muted);
+  max-width: 540px;
+  font-size: 1rem;
+}
+
+.searchForm {
+  display: flex;
+  gap: 10px;
+  max-width: 540px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.chip {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: background-color var(--transition), border-color var(--transition),
+    color var(--transition);
+}
+
+.chip:hover {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.chipActive {
+  background: var(--text);
+  border-color: var(--text);
+  color: #ffffff;
+}
+
+.chipActive:hover {
+  color: #ffffff;
+}
+
+.promoBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  margin-bottom: 40px;
+}
+
+.promoTitle {
+  margin: 0 0 4px;
+  font-size: 0.96rem;
+  font-weight: 600;
+}
+
+.promoDesc {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.promoCodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.promoCode {
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1px solid #f2cfc4;
+}
+
+@media (max-width: 720px) {
+  .searchForm {
+    flex-direction: column;
+  }
+
+  .promoBanner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

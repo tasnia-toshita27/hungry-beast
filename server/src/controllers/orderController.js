@@ -1,0 +1,186 @@
+const foodRepository = require('../repositories/foodRepository');
+const orderRepository = require('../repositories/orderRepository');
+const paymentRepository = require('../repositories/paymentRepository');
+const reviewRepository = require('../repositories/reviewRepository');
+const { validateAndCalculateOffer } = require('../services/offerService');
+
+const DELIVERY_FEE = 45;
+const STATUS_FLOW = [
+  { status: 'pending', note: 'Order placed by customer.' },
+  { status: 'confirmed', note: 'Restaurant confirmed your order.' },
+  { status: 'preparing', note: 'Kitchen is preparing your dishes.' },
+  { status: 'out_for_delivery', note: 'Rider picked up your order and is on the way.' },
+  { status: 'delivered', note: 'Order delivered. Enjoy your meal!' },
+];
+
+async function createOrder(req, res, next) {
+  try {
+    const { items, deliveryAddress, promoCode = '' } = req.body;
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: 'Your cart is empty.' });
+    }
+
+    if (
+      !deliveryAddress ||
+      !String(deliveryAddress.fullName || '').trim() ||
+      !String(deliveryAddress.phone || '').trim() ||
+      !String(deliveryAddress.street || '').trim() ||
+      !String(deliveryAddress.city || '').trim()
+    ) {
+      return res.status(400).json({
+        message: 'Full name, phone, street address, and city are required.',
+      });
+    }
+
+    const foodIds = items.map((item) => item.foodId);
+    const dbFoods = await foodRepository.findByIds(foodIds);
+    const foodMap = new Map(dbFoods.map((f) => [f._id, f]));
+
+    const normalizedItems = [];
+    let subtotal = 0;
+
+    for (const cartItem of items) {
+      const food = foodMap.get(cartItem.foodId);
+      if (!food) {
+        return res.status(400).json({ message: `Food item not found: ${cartItem.foodId}` });
+      }
+      if (!food.isAvailable) {
+        return res.status(400).json({ message: `${food.name} is currently unavailable.` });
+      }
+
+      const quantity = Math.max(1, parseInt(cartItem.quantity, 10) || 1);
+      subtotal += food.price * quantity;
+
+      normalizedItems.push({
+        foodId: food._id,
+        name: food.name,
+        restaurantName: food.restaurantName,
+        price: food.price,
+        quantity,
+        image: food.image,
+      });
+    }
+
+    let appliedPromoCode = null;
+    let discount = 0;
+
+    if (promoCode && String(promoCode).trim()) {
+      const promoResult = await validateAndCalculateOffer(promoCode, subtotal);
+      if (!promoResult.valid) {
+        return res.status(400).json({ message: promoResult.message });
+      }
+      appliedPromoCode = promoResult.offer.code;
+      discount = promoResult.discount;
+    }
+
+    const deliveryFee = DELIVERY_FEE;
+    const totalAmount = Math.max(0, subtotal - discount + deliveryFee);
+    const now = new Date().toISOString();
+
+    const order = await orderRepository.create({
+      customerId: req.user._id,
+      items: normalizedItems,
+      deliveryAddress: {
+        fullName: deliveryAddress.fullName.trim(),
+        phone: deliveryAddress.phone.trim(),
+        street: deliveryAddress.street.trim(),
+        city: deliveryAddress.city.trim(),
+        notes: String(deliveryAddress.notes || '').trim(),
+      },
+      promoCode: appliedPromoCode,
+      subtotal,
+      discount,
+      deliveryFee,
+      totalAmount,
+      status: 'pending',
+      paymentStatus: 'unpaid',
+      paymentMethod: null,
+      statusHistory: [
+        {
+          status: 'pending',
+          timestamp: now,
+          note: 'Order placed by customer.',
+        },
+      ],
+    });
+
+    return res.status(201).json({ order });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function listMyOrders(req, res, next) {
+  try {
+    const orders = await orderRepository.findByCustomer(req.user._id);
+    return res.json({ orders });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function getOrderById(req, res, next) {
+  try {
+    const order = await orderRepository.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found.' });
+    }
+
+    if (order.customerId !== req.user._id && req.user.role !== 'admin') {
+      return res.status(403).json({ message: 'You do not have access to this order.' });
+    }
+
+    const [payments, reviews] = await Promise.all([
+      paymentRepository.findByOrderId(order._id),
+      reviewRepository.findByOrderId(order._id),
+    ]);
+
+    return res.json({
+      order,
+      payments,
+      reviewedFoodIds: reviews.map((r) => r.foodId),
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function advanceOrderStatusDemo(req, res, next) {
+  try {
+    const order = await orderRepository.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found.' });
+    }
+
+    if (order.customerId !== req.user._id && req.user.role !== 'admin') {
+      return res.status(403).json({ message: 'You do not have access to this order.' });
+    }
+
+    const currentIndex = STATUS_FLOW.findIndex((step) => step.status === order.status);
+    if (currentIndex === -1 || currentIndex >= STATUS_FLOW.length - 1) {
+      return res.status(400).json({ message: 'Order is already delivered.' });
+    }
+
+    const nextStep = STATUS_FLOW[currentIndex + 1];
+    const updatedOrder = await orderRepository.update(order._id, (target) => {
+      target.status = nextStep.status;
+      target.statusHistory.push({
+        status: nextStep.status,
+        timestamp: new Date().toISOString(),
+        note: `${nextStep.note} (Demo advance)`,
+      });
+    });
+
+    return res.json({ order: updatedOrder });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = {
+  createOrder,
+  listMyOrders,
+  getOrderById,
+  advanceOrderStatusDemo,
+};
