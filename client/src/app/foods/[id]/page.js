@@ -1,0 +1,180 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { api } from '@/lib/api';
+import { useCart } from '@/context/CartContext';
+import { formatCurrency, formatDateTime } from '@/lib/format';
+import styles from './foodDetail.module.css';
+
+export default function FoodDetailPage() {
+  const params = useParams();
+  const foodId = params?.id;
+  const { addItem } = useCart();
+
+  const [food, setFood] = useState(null);
+  const [reviews, setReviews] = useState([]);
+  const [quantity, setQuantity] = useState(1);
+  const [addedFeedback, setAddedFeedback] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!foodId) return;
+    let active = true;
+
+    async function loadDetail() {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await api.get(`/foods/${foodId}`);
+        if (active) {
+          setFood(res.food);
+          setReviews(res.reviews || []);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.message || 'Food item not found.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadDetail();
+    return () => {
+      active = false;
+    };
+  }, [foodId]);
+
+  function handleAddToCart() {
+    if (!food) return;
+    addItem(food, quantity);
+    setAddedFeedback(true);
+    setTimeout(() => setAddedFeedback(false), 1500);
+  }
+
+  if (loading) {
+    return <p className="page-subtitle">Loading dish details...</p>;
+  }
+
+  if (error || !food) {
+    return (
+      <div className="empty-state">
+        <h3>Dish not found</h3>
+        <p>{error || 'This item may have been removed.'}</p>
+        <Link href="/menu" className="btn btn-secondary">
+          Back to Menu
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <Link href="/menu" className={styles.backLink}>
+        ← Back to Menu
+      </Link>
+
+      <div className={styles.topGrid}>
+        <div className={styles.imageCard}>
+          <img src={food.image} alt={food.name} className={styles.image} />
+        </div>
+
+        <div>
+          <div className={styles.metaRow}>
+            <span>{food.restaurantName}</span>
+            <span>·</span>
+            <span>{food.category}</span>
+            <span>·</span>
+            <span>{food.prepTimeMinutes} min prep</span>
+          </div>
+
+          <h1 className={styles.title}>{food.name}</h1>
+
+          <div className={styles.priceRow}>
+            <span className={styles.price}>{formatCurrency(food.price)}</span>
+            <span className={`status-pill ${food.isAvailable ? 'status-paid' : 'status-failed'}`}>
+              {food.isAvailable ? 'Available' : 'Unavailable'}
+            </span>
+            <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+              {food.ratingCount > 0
+                ? `★ ${food.ratingAvg} (${food.ratingCount} ${food.ratingCount === 1 ? 'review' : 'reviews'})`
+                : 'No ratings yet'}
+            </span>
+          </div>
+
+          <p className={styles.description}>{food.description}</p>
+
+          <div className={styles.actionsRow}>
+            <div className={styles.qtyControl} aria-label="Quantity selector">
+              <button
+                type="button"
+                className={styles.qtyBtn}
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                aria-label="Decrease quantity"
+              >
+                −
+              </button>
+              <span className={styles.qtyVal}>{quantity}</span>
+              <button
+                type="button"
+                className={styles.qtyBtn}
+                onClick={() => setQuantity((q) => q + 1)}
+                aria-label="Increase quantity"
+              >
+                +
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={!food.isAvailable}
+              className="btn btn-primary"
+            >
+              {addedFeedback
+                ? 'Added to Cart'
+                : `Add to Cart · ${formatCurrency(food.price * quantity)}`}
+            </button>
+
+            <Link href="/cart" className="btn btn-secondary">
+              View Cart
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <section className={styles.reviewsSection}>
+        <div className="section-heading">
+          <h2>Customer Reviews ({reviews.length})</h2>
+        </div>
+
+        {reviews.length === 0 ? (
+          <div className="card">
+            <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+              No reviews yet. Order and receive this dish to be the first to leave a rating.
+            </p>
+          </div>
+        ) : (
+          <div className={styles.reviewList}>
+            {reviews.map((review) => (
+              <article key={review._id} className={styles.reviewCard}>
+                <div className={styles.reviewHeader}>
+                  <span className={styles.reviewerName}>{review.customerName}</span>
+                  <span className={styles.reviewDate}>{formatDateTime(review.createdAt)}</span>
+                </div>
+                <div className={styles.stars} aria-label={`${review.rating} out of 5 stars`}>
+                  {'★'.repeat(review.rating)}
+                  {'☆'.repeat(5 - review.rating)}
+                </div>
+                {review.comment && <p className={styles.reviewComment}>{review.comment}</p>}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
