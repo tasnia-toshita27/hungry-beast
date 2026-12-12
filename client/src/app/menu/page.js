@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
+import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import FoodCard from '@/components/FoodCard';
 import styles from './menu.module.css';
 
@@ -52,6 +53,31 @@ function MenuContent() {
       clearTimeout(timer);
     };
   }, [search, category, sort]);
+
+  useRealtimeEvents({
+    onStockUpdate: ({ updates = [] }) => {
+      const map = new Map(updates.map((u) => [u._id, u]));
+      setFoods((prev) =>
+        prev.map((food) => (map.has(food._id) ? { ...food, ...map.get(food._id) } : food))
+      );
+    },
+    onFoodCreated: ({ food }) => {
+      if (!food) return;
+      if (category !== 'All' && food.category !== category) return;
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        const matches =
+          food.name.toLowerCase().includes(q) ||
+          food.restaurantName.toLowerCase().includes(q) ||
+          food.category.toLowerCase().includes(q);
+        if (!matches) return;
+      }
+      setFoods((prev) => (prev.some((f) => f._id === food._id) ? prev : [food, ...prev]));
+    },
+    onFoodDeleted: ({ foodId }) => {
+      setFoods((prev) => prev.filter((f) => f._id !== foodId));
+    },
+  });
 
   function updateQuery(nextSearch, nextCategory, nextSort) {
     const params = new URLSearchParams();

@@ -107,6 +107,7 @@ const foods = [
     description:
       'Double seared beef patty, aged cheddar, house pickles, caramelized onions, and smoked pepper mayo on a toasted brioche bun.',
     price: 360,
+    stock: 3,
     image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: true,
@@ -125,6 +126,7 @@ const foods = [
     description:
       'Crunchy spiced chicken thigh, shaved cabbage slaw, dill pickles, and garlic herb aioli inside a soft potato bun.',
     price: 320,
+    stock: 6,
     image: 'https://images.unsplash.com/photo-1606755962773-d324e0a13086?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: false,
@@ -143,6 +145,7 @@ const foods = [
     description:
       'Flame-grilled beef patty topped with roasted cremini mushrooms, melted Swiss cheese, and light truffle emulsion.',
     price: 440,
+    stock: 4,
     image: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: true,
@@ -161,6 +164,7 @@ const foods = [
     description:
       '48-hour fermented sourdough crust, crushed San Marzano tomatoes, fresh mozzarella, sweet basil leaves, and extra-virgin olive oil.',
     price: 540,
+    stock: 8,
     image: 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: true,
@@ -179,6 +183,7 @@ const foods = [
     description:
       'Crisp beef pepperoni cups over house tomato sauce and fior di latte, finished with chili-infused wildflower honey.',
     price: 640,
+    stock: 5,
     image: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: true,
@@ -197,6 +202,7 @@ const foods = [
     description:
       'White cream base, thyme-roasted mushrooms, confit garlic cloves, mozzarella, and shaved parmesan.',
     price: 590,
+    stock: 7,
     image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: false,
@@ -215,6 +221,7 @@ const foods = [
     description:
       'Steamed jasmine rice, glazed chargrilled chicken, sesame cucumber salad, soft-boiled egg, and toasted nori.',
     price: 380,
+    stock: 10,
     image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: true,
@@ -233,6 +240,7 @@ const foods = [
     description:
       'Warm short-grain rice topped with savory braised beef, sauteed spinach, pickled carrots, bean sprouts, and gochujang sauce.',
     price: 450,
+    stock: 6,
     image: 'https://images.unsplash.com/photo-1553163147-622ab57be1c7?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: false,
@@ -251,6 +259,7 @@ const foods = [
     description:
       'Saffron pilaf, roasted cumin chickpeas, seared halloumi, cherry tomatoes, and lemon-tahini dressing.',
     price: 340,
+    stock: 9,
     image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: false,
@@ -269,6 +278,7 @@ const foods = [
     description:
       'Caramelized crust with a velvety, lightly sweetened vanilla custard center. Served chilled.',
     price: 290,
+    stock: 5,
     image: 'https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: true,
@@ -287,6 +297,7 @@ const foods = [
     description:
       'Savoiardi soaked in single-origin espresso, layered with whipped mascarpone and Dutch-process cocoa.',
     price: 310,
+    stock: 4,
     image: 'https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: false,
@@ -305,6 +316,7 @@ const foods = [
     description:
       'Ceremonial-grade Uji matcha whisked to order over creamy chilled oat milk with a touch of raw cane syrup.',
     price: 220,
+    stock: 12,
     image: 'https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: false,
@@ -323,6 +335,7 @@ const foods = [
     description:
       '18-hour slow-steeped cold brew layered over crisp botanical tonic water and aromatic yuzu zest.',
     price: 190,
+    stock: 10,
     image: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: false,
@@ -341,6 +354,7 @@ const foods = [
     description:
       'Hand-pressed lime juice, muddled garden mint, sparkling mineral water, and crushed ice.',
     price: 140,
+    stock: 15,
     image: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=900&q=80',
     isAvailable: true,
     isFeatured: false,

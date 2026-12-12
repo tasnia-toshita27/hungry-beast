@@ -50,6 +50,99 @@ async function findByIds(ids) {
   return mockDb.foods.filter((item) => idSet.has(item._id));
 }
 
+async function findByRestaurantIds(restaurantIds) {
+  const idSet = new Set(restaurantIds);
+  return mockDb.foods
+    .filter((item) => idSet.has(item.restaurantId))
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+async function findRestaurantsByOwner(ownerId) {
+  return mockDb.restaurants.filter((r) => r.ownerId === ownerId);
+}
+
+async function create(foodData) {
+  const now = new Date().toISOString();
+  const stock = Math.max(0, parseInt(foodData.stock, 10) || 0);
+  const food = {
+    _id: mockDb.generateObjectId(),
+    restaurantId: foodData.restaurantId,
+    restaurantName: foodData.restaurantName,
+    name: foodData.name.trim(),
+    category: foodData.category.trim(),
+    description: String(foodData.description || '').trim(),
+    price: Number(foodData.price) || 0,
+    stock,
+    image: String(foodData.image || '').trim(),
+    isAvailable: stock > 0 && foodData.isAvailable !== false,
+    isFeatured: Boolean(foodData.isFeatured),
+    prepTimeMinutes: Math.max(1, parseInt(foodData.prepTimeMinutes, 10) || 15),
+    ratingAvg: 0,
+    ratingCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+  mockDb.foods.unshift(food);
+  return food;
+}
+
+async function update(id, updates) {
+  const food = mockDb.foods.find((item) => item._id === id);
+  if (!food) return null;
+
+  const previousStock = food.stock;
+
+  if (updates.name !== undefined) food.name = String(updates.name).trim();
+  if (updates.category !== undefined) food.category = String(updates.category).trim();
+  if (updates.description !== undefined) food.description = String(updates.description).trim();
+  if (updates.price !== undefined) food.price = Math.max(0, Number(updates.price) || 0);
+  if (updates.image !== undefined) food.image = String(updates.image).trim();
+  if (updates.prepTimeMinutes !== undefined) {
+    food.prepTimeMinutes = Math.max(1, parseInt(updates.prepTimeMinutes, 10) || 15);
+  }
+  if (updates.isFeatured !== undefined) food.isFeatured = Boolean(updates.isFeatured);
+
+  if (updates.stock !== undefined) {
+    const nextStock = Math.max(0, parseInt(updates.stock, 10) || 0);
+    food.stock = nextStock;
+    if (nextStock === 0) {
+      food.isAvailable = false;
+    } else if (previousStock === 0 && updates.isAvailable === undefined) {
+      food.isAvailable = true;
+    }
+  }
+
+  if (updates.isAvailable !== undefined) {
+    food.isAvailable = food.stock > 0 ? Boolean(updates.isAvailable) : false;
+  }
+
+  food.updatedAt = new Date().toISOString();
+  return food;
+}
+
+async function decrementStock(items) {
+  const now = new Date().toISOString();
+  const updatedFoods = [];
+  for (const { foodId, quantity } of items) {
+    const food = mockDb.foods.find((item) => item._id === foodId);
+    if (!food) continue;
+    food.stock = Math.max(0, (Number(food.stock) || 0) - quantity);
+    if (food.stock === 0) {
+      food.isAvailable = false;
+    }
+    food.updatedAt = now;
+    updatedFoods.push(food);
+  }
+  return updatedFoods;
+}
+
+async function remove(id) {
+  const idx = mockDb.foods.findIndex((item) => item._id === id);
+  if (idx === -1) return null;
+  const [deleted] = mockDb.foods.splice(idx, 1);
+  return deleted;
+}
+
 async function getCategories() {
   const categories = [...new Set(mockDb.foods.map((item) => item.category))];
   return categories;
@@ -63,6 +156,12 @@ module.exports = {
   findAll,
   findById,
   findByIds,
+  findByRestaurantIds,
+  findRestaurantsByOwner,
+  create,
+  update,
+  decrementStock,
+  remove,
   getCategories,
   recalculateRating,
 };

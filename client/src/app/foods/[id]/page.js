@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
+import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import { useCart } from '@/context/CartContext';
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import styles from './foodDetail.module.css';
@@ -48,9 +49,24 @@ export default function FoodDetailPage() {
     };
   }, [foodId]);
 
+  useRealtimeEvents({
+    onStockUpdate: ({ updates = [] }) => {
+      const match = updates.find((u) => u._id === foodId);
+      if (!match) return;
+      setFood((prev) => (prev ? { ...prev, ...match } : prev));
+      if (typeof match.stock === 'number' && match.stock > 0) {
+        setQuantity((q) => Math.min(q, match.stock));
+      }
+    },
+  });
+
+  const stock = typeof food?.stock === 'number' ? food.stock : null;
+  const isOutOfStock = !food?.isAvailable || (stock !== null && stock <= 0);
+
   function handleAddToCart() {
-    if (!food) return;
-    addItem(food, quantity);
+    if (!food || isOutOfStock) return;
+    const safeQty = stock !== null ? Math.min(quantity, stock) : quantity;
+    addItem(food, safeQty);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 1500);
   }
@@ -95,8 +111,12 @@ export default function FoodDetailPage() {
 
           <div className={styles.priceRow}>
             <span className={styles.price}>{formatCurrency(food.price)}</span>
-            <span className={`status-pill ${food.isAvailable ? 'status-paid' : 'status-failed'}`}>
-              {food.isAvailable ? 'Available' : 'Unavailable'}
+            <span className={`status-pill ${isOutOfStock ? 'status-failed' : 'status-paid'}`}>
+              {isOutOfStock
+                ? 'Stock Out'
+                : stock !== null
+                  ? `In Stock (${stock} left)`
+                  : 'Available'}
             </span>
             <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
               {food.ratingCount > 0
@@ -112,16 +132,20 @@ export default function FoodDetailPage() {
               <button
                 type="button"
                 className={styles.qtyBtn}
+                disabled={isOutOfStock || quantity <= 1}
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 aria-label="Decrease quantity"
               >
                 −
               </button>
-              <span className={styles.qtyVal}>{quantity}</span>
+              <span className={styles.qtyVal}>{isOutOfStock ? 0 : quantity}</span>
               <button
                 type="button"
                 className={styles.qtyBtn}
-                onClick={() => setQuantity((q) => q + 1)}
+                disabled={isOutOfStock || (stock !== null && quantity >= stock)}
+                onClick={() =>
+                  setQuantity((q) => (stock !== null ? Math.min(stock, q + 1) : q + 1))
+                }
                 aria-label="Increase quantity"
               >
                 +
@@ -131,12 +155,14 @@ export default function FoodDetailPage() {
             <button
               type="button"
               onClick={handleAddToCart}
-              disabled={!food.isAvailable}
+              disabled={isOutOfStock}
               className="btn btn-primary"
             >
-              {addedFeedback
-                ? 'Added to Cart'
-                : `Add to Cart · ${formatCurrency(food.price * quantity)}`}
+              {isOutOfStock
+                ? 'Stock Out'
+                : addedFeedback
+                  ? 'Added to Cart'
+                  : `Add to Cart · ${formatCurrency(food.price * quantity)}`}
             </button>
 
             <Link href="/cart" className="btn btn-secondary">

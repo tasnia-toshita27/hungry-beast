@@ -8,6 +8,7 @@ import { getRoleHomeRoute } from '@/lib/format';
 
 const DEMO_ACCOUNTS = [
   { role: 'Customer', email: 'customer@demo.com', password: 'password123', dest: '/' },
+  { role: 'Restaurant Owner', email: 'owner@demo.com', password: 'password123', dest: '/owner' },
 ];
 
 export default function LoginPage() {
@@ -88,7 +89,7 @@ export default function LoginPage() {
       </form>
 
       <div className="demo-box">
-        <h3>Demo Customer Account</h3>
+        <h3>Demo Accounts</h3>
         <div className="demo-list">
           {DEMO_ACCOUNTS.map((account) => (
             <div key={account.email} className="demo-row">
