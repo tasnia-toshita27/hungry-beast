@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import FoodCard from '@/components/FoodCard';
 import styles from './page.module.css';
 
@@ -55,6 +56,24 @@ export default function HomePage() {
       active = false;
     };
   }, [activeCategory]);
+
+  useRealtimeEvents({
+    onStockUpdate: ({ updates = [] }) => {
+      const map = new Map(updates.map((u) => [u._id, u]));
+      setFoods((prev) =>
+        prev.map((food) => (map.has(food._id) ? { ...food, ...map.get(food._id) } : food))
+      );
+    },
+    onFoodCreated: ({ food }) => {
+      if (!food) return;
+      if (activeCategory === 'All' && !food.isFeatured) return;
+      if (activeCategory !== 'All' && food.category !== activeCategory) return;
+      setFoods((prev) => (prev.some((f) => f._id === food._id) ? prev : [food, ...prev]));
+    },
+    onFoodDeleted: ({ foodId }) => {
+      setFoods((prev) => prev.filter((f) => f._id !== foodId));
+    },
+  });
 
   function handleSearchSubmit(e) {
     e.preventDefault();

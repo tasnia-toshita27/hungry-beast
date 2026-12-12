@@ -6,6 +6,13 @@ async function findByFoodId(foodId) {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
+async function findByFoodIds(foodIds) {
+  const idSet = new Set(foodIds);
+  return mockDb.reviews
+    .filter((r) => idSet.has(r.foodId))
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
 async function findByOrderId(orderId) {
   return mockDb.reviews.filter((r) => r.orderId === orderId);
 }
@@ -32,6 +39,7 @@ async function create(reviewData) {
 
 module.exports = {
   findByFoodId,
+  findByFoodIds,
   findByOrderId,
   findExisting,
   create,

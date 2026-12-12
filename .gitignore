@@ -37,6 +37,9 @@ graphify-out/
 # Project docs (excluded per request)
 README.md
 
+# Local uploaded dish images
+server/public/uploads/
+
 # OS & editor files
 .DS_Store
 Thumbs.db

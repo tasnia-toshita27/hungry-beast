@@ -3,6 +3,7 @@ const orderRepository = require('../repositories/orderRepository');
 const paymentRepository = require('../repositories/paymentRepository');
 const reviewRepository = require('../repositories/reviewRepository');
 const { validateAndCalculateOffer } = require('../services/offerService');
+const realtimeService = require('../services/realtimeService');
 
 const DELIVERY_FEE = 45;
 const STATUS_FLOW = [
@@ -45,11 +46,17 @@ async function createOrder(req, res, next) {
       if (!food) {
         return res.status(400).json({ message: `Food item not found: ${cartItem.foodId}` });
       }
-      if (!food.isAvailable) {
-        return res.status(400).json({ message: `${food.name} is currently unavailable.` });
+      const availableStock = Number(food.stock) || 0;
+      if (!food.isAvailable || availableStock <= 0) {
+        return res.status(400).json({ message: `${food.name} is currently out of stock.` });
       }
 
       const quantity = Math.max(1, parseInt(cartItem.quantity, 10) || 1);
+      if (quantity > availableStock) {
+        return res.status(400).json({
+          message: `Only ${availableStock} left in stock for ${food.name}.`,
+        });
+      }
       subtotal += food.price * quantity;
 
       normalizedItems.push({
@@ -73,6 +80,11 @@ async function createOrder(req, res, next) {
       appliedPromoCode = promoResult.offer.code;
       discount = promoResult.discount;
     }
+
+    // Deduct stock after all items and promo codes are validated
+    const updatedFoods = await foodRepository.decrementStock(
+      normalizedItems.map((item) => ({ foodId: item.foodId, quantity: item.quantity }))
+    );
 
     const deliveryFee = DELIVERY_FEE;
     const totalAmount = Math.max(0, subtotal - discount + deliveryFee);
@@ -104,6 +116,9 @@ async function createOrder(req, res, next) {
         },
       ],
     });
+
+    realtimeService.broadcastStockUpdate(updatedFoods);
+    realtimeService.broadcast('order_created', { order });
 
     return res.status(201).json({ order });
   } catch (error) {
@@ -171,6 +186,8 @@ async function advanceOrderStatusDemo(req, res, next) {
         note: `${nextStep.note} (Demo advance)`,
       });
     });
+
+    realtimeService.broadcast('order_updated', { order: updatedOrder });
 
     return res.json({ order: updatedOrder });
   } catch (error) {
