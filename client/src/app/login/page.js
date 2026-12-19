@@ -9,6 +9,7 @@ import { getRoleHomeRoute } from '@/lib/format';
 const DEMO_ACCOUNTS = [
   { role: 'Customer', email: 'customer@demo.com', password: 'password123', dest: '/' },
   { role: 'Restaurant Owner', email: 'owner@demo.com', password: 'password123', dest: '/owner' },
+  { role: 'Admin', email: 'admin@demo.com', password: 'password123', dest: '/admin' },
 ];
 
 export default function LoginPage() {

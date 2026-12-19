@@ -16,6 +16,20 @@ async function findById(id) {
   return sanitizeUser(user);
 }
 
+async function findAll() {
+  return mockDb.users
+    .map(sanitizeUser)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+async function updateRole(id, role) {
+  const user = mockDb.users.find((u) => u._id === id);
+  if (!user) return null;
+  user.role = role;
+  user.updatedAt = new Date().toISOString();
+  return sanitizeUser(user);
+}
+
 async function create({ name, email, passwordHash, role = 'customer', phone = '' }) {
   const now = new Date().toISOString();
   const user = {
@@ -35,6 +49,8 @@ async function create({ name, email, passwordHash, role = 'customer', phone = ''
 module.exports = {
   findByEmail,
   findById,
+  findAll,
+  updateRole,
   create,
   sanitizeUser,
 };

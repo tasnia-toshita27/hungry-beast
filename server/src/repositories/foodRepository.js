@@ -61,6 +61,37 @@ async function findRestaurantsByOwner(ownerId) {
   return mockDb.restaurants.filter((r) => r.ownerId === ownerId);
 }
 
+async function findAllRestaurants() {
+  return [...mockDb.restaurants].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+async function createRestaurant({ name, cuisine, address, ownerId }) {
+  const now = new Date().toISOString();
+  const restaurant = {
+    _id: mockDb.generateObjectId(),
+    ownerId,
+    name: String(name).trim(),
+    cuisine: String(cuisine || 'General').trim(),
+    address: String(address || '').trim(),
+    isOpen: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  mockDb.restaurants.unshift(restaurant);
+  return restaurant;
+}
+
+async function updateRestaurant(id, updates) {
+  const restaurant = mockDb.restaurants.find((r) => r._id === id);
+  if (!restaurant) return null;
+  if (updates.name !== undefined) restaurant.name = String(updates.name).trim();
+  if (updates.cuisine !== undefined) restaurant.cuisine = String(updates.cuisine).trim();
+  if (updates.address !== undefined) restaurant.address = String(updates.address).trim();
+  if (updates.isOpen !== undefined) restaurant.isOpen = Boolean(updates.isOpen);
+  restaurant.updatedAt = new Date().toISOString();
+  return restaurant;
+}
+
 async function create(foodData) {
   const now = new Date().toISOString();
   const stock = Math.max(0, parseInt(foodData.stock, 10) || 0);
@@ -158,6 +189,9 @@ module.exports = {
   findByIds,
   findByRestaurantIds,
   findRestaurantsByOwner,
+  findAllRestaurants,
+  createRestaurant,
+  updateRestaurant,
   create,
   update,
   decrementStock,

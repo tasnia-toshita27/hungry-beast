@@ -18,7 +18,12 @@ async function findByOrderId(orderId) {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
+async function findAll() {
+  return [...mockDb.payments].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
 module.exports = {
   create,
   findByOrderId,
+  findAll,
 };
