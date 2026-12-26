@@ -3,6 +3,7 @@ const foodRepository = require('../repositories/foodRepository');
 const orderRepository = require('../repositories/orderRepository');
 const offerRepository = require('../repositories/offerRepository');
 const paymentRepository = require('../repositories/paymentRepository');
+const offerService = require('../services/offerService');
 const realtimeService = require('../services/realtimeService');
 
 const ALLOWED_ROLES = ['customer', 'restaurant_owner', 'rider', 'admin'];
@@ -36,11 +37,17 @@ async function getDashboard(req, res, next) {
     const userNameMap = new Map(users.map((u) => [u._id, u.name]));
     const orderNumberMap = new Map(orders.map((o) => [o._id, o.orderNumber]));
 
-    const enrichedRestaurants = restaurants.map((r) => ({
-      ...r,
-      ownerName: userNameMap.get(r.ownerId) || 'Unassigned',
-      dishCount: foods.filter((f) => f.restaurantId === r._id).length,
-    }));
+    const enrichedRestaurants = await Promise.all(
+      restaurants.map(async (r) => {
+        const activeOrders = await orderRepository.findActiveProcessingByRestaurant(r._id);
+        return {
+          ...r,
+          ownerName: userNameMap.get(r.ownerId) || 'Unassigned',
+          dishCount: foods.filter((f) => f.restaurantId === r._id).length,
+          activeOrdersCount: activeOrders.length,
+        };
+      })
+    );
 
     const enrichedPayments = payments.map((p) => ({
       ...p,
@@ -59,7 +66,10 @@ async function getDashboard(req, res, next) {
 
     const activeOrdersCount = orders.filter((o) => o.status !== 'delivered').length;
     const outOfStockCount = foods.filter((f) => (Number(f.stock) || 0) <= 0 || !f.isAvailable).length;
-    const activeOffersCount = offers.filter((o) => o.isActive).length;
+    const now = Date.now();
+    const activeOffersCount = offers.filter(
+      (o) => o.isActive && new Date(o.expiresAt).getTime() > now
+    ).length;
     const openRestaurantsCount = restaurants.filter((r) => r.isOpen).length;
 
     return res.json({
@@ -135,6 +145,7 @@ async function createRestaurant(req, res, next) {
         ...restaurant,
         ownerName: defaultOwner.name,
         dishCount: 0,
+        activeOrdersCount: 0,
       },
     });
   } catch (error) {
@@ -144,10 +155,23 @@ async function createRestaurant(req, res, next) {
 
 async function updateRestaurant(req, res, next) {
   try {
-    const updated = await foodRepository.updateRestaurant(req.params.id, req.body);
-    if (!updated) {
+    const allRestaurants = await foodRepository.findAllRestaurants();
+    const existing = allRestaurants.find((r) => r._id === req.params.id);
+    if (!existing) {
       return res.status(404).json({ message: 'Restaurant not found.' });
     }
+
+    // Block closing a restaurant while any paid order is still being processed
+    if (req.body.isOpen === false) {
+      const activeOrders = await orderRepository.findActiveProcessingByRestaurant(existing._id);
+      if (activeOrders.length > 0) {
+        return res.status(400).json({
+          message: `Cannot mark "${existing.name}" as closed while ${activeOrders.length} order(s) are still being processed.`,
+        });
+      }
+    }
+
+    const updated = await foodRepository.updateRestaurant(req.params.id, req.body);
     return res.json({ restaurant: updated });
   } catch (error) {
     return next(error);
@@ -156,38 +180,12 @@ async function updateRestaurant(req, res, next) {
 
 async function createOffer(req, res, next) {
   try {
-    const { code, title, description, discountType, discountValue, maxDiscount, minOrderAmount, expiresAt } =
-      req.body;
-
-    if (!code || !String(code).trim() || !title || !String(title).trim()) {
-      return res.status(400).json({ message: 'Promo code and title are required.' });
-    }
-
-    const numericValue = Number(discountValue);
-    if (!Number.isFinite(numericValue) || numericValue <= 0) {
-      return res.status(400).json({ message: 'Discount value must be greater than 0.' });
-    }
-
-    if (discountType === 'percentage' && numericValue > 90) {
-      return res.status(400).json({ message: 'Percentage discount cannot exceed 90%.' });
-    }
-
-    const existing = await offerRepository.findByCode(code);
-    if (existing) {
-      return res.status(409).json({ message: `Promo code "${existing.code}" already exists.` });
-    }
-
-    const offer = await offerRepository.create({
-      code,
-      title,
-      description,
-      discountType,
-      discountValue: numericValue,
-      maxDiscount: maxDiscount || numericValue,
-      minOrderAmount: minOrderAmount || 0,
-      expiresAt,
+    const offer = await offerService.createValidatedOffer(req.body, {
+      id: req.user._id,
+      name: req.user.name,
+      role: req.user.role,
     });
-
+    realtimeService.broadcast('offers_updated', { offer });
     return res.status(201).json({ offer });
   } catch (error) {
     return next(error);
@@ -196,11 +194,9 @@ async function createOffer(req, res, next) {
 
 async function updateOffer(req, res, next) {
   try {
-    const updated = await offerRepository.update(req.params.id, req.body);
-    if (!updated) {
-      return res.status(404).json({ message: 'Promo offer not found.' });
-    }
-    return res.json({ offer: updated });
+    const offer = await offerService.updateValidatedOffer(req.params.id, req.body);
+    realtimeService.broadcast('offers_updated', { offer });
+    return res.json({ offer });
   } catch (error) {
     return next(error);
   }
@@ -212,6 +208,7 @@ async function deleteOffer(req, res, next) {
     if (!deleted) {
       return res.status(404).json({ message: 'Promo offer not found.' });
     }
+    realtimeService.broadcast('offers_updated', { deletedId: deleted._id });
     return res.json({ deletedId: deleted._id, message: `Promo code ${deleted.code} deleted.` });
   } catch (error) {
     return next(error);

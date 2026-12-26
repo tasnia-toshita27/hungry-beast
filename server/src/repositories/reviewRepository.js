@@ -37,10 +37,35 @@ async function create(reviewData) {
   return review;
 }
 
+async function findRiderReviewsByRiderId(riderId) {
+  return mockDb.riderReviews
+    .filter((r) => r.riderId === riderId)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+async function findRiderReviewByOrderId(orderId) {
+  return mockDb.riderReviews.find((r) => r.orderId === orderId) || null;
+}
+
+async function createRiderReview(reviewData) {
+  const now = new Date().toISOString();
+  const review = {
+    _id: mockDb.generateObjectId(),
+    ...reviewData,
+    createdAt: now,
+    updatedAt: now,
+  };
+  mockDb.riderReviews.unshift(review);
+  return review;
+}
+
 module.exports = {
   findByFoodId,
   findByFoodIds,
   findByOrderId,
   findExisting,
   create,
+  findRiderReviewsByRiderId,
+  findRiderReviewByOrderId,
+  createRiderReview,
 };

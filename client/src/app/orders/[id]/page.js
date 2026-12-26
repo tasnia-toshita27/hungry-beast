@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
+import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import { useAuth } from '@/context/AuthContext';
 import {
   formatCurrency,
@@ -14,10 +15,10 @@ import {
 import styles from './orderDetail.module.css';
 
 const STEPS = [
-  { key: 'pending', label: 'Order Placed' },
-  { key: 'confirmed', label: 'Confirmed by Kitchen' },
-  { key: 'preparing', label: 'Preparing Food' },
-  { key: 'out_for_delivery', label: 'Out for Delivery' },
+  { key: 'pending', label: 'Order Placed & Paid' },
+  { key: 'confirmed', label: 'Accepted by Restaurant' },
+  { key: 'preparing', label: 'Preparing Food & Assigning Rider' },
+  { key: 'out_for_delivery', label: 'Handed Over to Rider · Out for Delivery' },
   { key: 'delivered', label: 'Delivered' },
 ];
 
@@ -29,59 +30,60 @@ export default function OrderTrackingPage() {
   const [order, setOrder] = useState(null);
   const [payments, setPayments] = useState([]);
   const [reviewedFoodIds, setReviewedFoodIds] = useState([]);
+  const [riderReview, setRiderReview] = useState(null);
+  const [riderInfo, setRiderInfo] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [advancing, setAdvancing] = useState(false);
   const [error, setError] = useState('');
 
-  // Review form state per foodId
+  // Food review state
   const [reviewDrafts, setReviewDrafts] = useState({});
   const [reviewSubmitting, setReviewSubmitting] = useState({});
   const [reviewMessage, setReviewMessage] = useState({});
+
+  // Rider review state
+  const [riderRating, setRiderRating] = useState(5);
+  const [riderComment, setRiderComment] = useState('');
+  const [submittingRiderReview, setSubmittingRiderReview] = useState(false);
+  const [riderReviewFeedback, setRiderReviewFeedback] = useState(null);
+
+  async function loadOrder() {
+    if (!orderId) return;
+    setError('');
+    try {
+      const res = await api.get(`/orders/${orderId}`);
+      setOrder(res.order);
+      setPayments(res.payments || []);
+      setReviewedFoodIds(res.reviewedFoodIds || []);
+      setRiderReview(res.riderReview || null);
+      setRiderInfo(res.rider || null);
+    } catch (err) {
+      setError(err.message || 'Unable to load order details.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (authLoading || !isAuthenticated || !orderId) {
       setLoading(false);
       return;
     }
-
-    let active = true;
-
-    async function loadOrder() {
-      setLoading(true);
-      setError('');
-      try {
-        const res = await api.get(`/orders/${orderId}`);
-        if (active) {
-          setOrder(res.order);
-          setPayments(res.payments || []);
-          setReviewedFoodIds(res.reviewedFoodIds || []);
-        }
-      } catch (err) {
-        if (active) setError(err.message || 'Unable to load order details.');
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
+    setLoading(true);
     loadOrder();
-    return () => {
-      active = false;
-    };
   }, [orderId, authLoading, isAuthenticated]);
 
-  async function handleAdvanceStatus() {
-    if (!order) return;
-    setError('');
-    setAdvancing(true);
-    try {
-      const res = await api.patch(`/orders/${order._id}/advance-demo`, {});
-      setOrder(res.order);
-    } catch (err) {
-      setError(err.message || 'Unable to advance order status.');
-    } finally {
-      setAdvancing(false);
-    }
-  }
+  useRealtimeEvents({
+    onOrderUpdated: ({ order: updated }) => {
+      if (updated && updated._id === orderId) {
+        loadOrder();
+      }
+    },
+    onRiderUpdated: ({ rider }) => {
+      if (rider && order?.riderId === rider._id) {
+        setRiderInfo(rider);
+      }
+    },
+  });
 
   function updateDraft(foodId, field, value) {
     setReviewDrafts((prev) => ({
@@ -122,6 +124,33 @@ export default function OrderTrackingPage() {
     }
   }
 
+  async function handleSubmitRiderReview(e) {
+    e.preventDefault();
+    setSubmittingRiderReview(true);
+    setRiderReviewFeedback(null);
+
+    try {
+      const res = await api.post('/reviews/rider', {
+        orderId: order._id,
+        rating: riderRating,
+        comment: riderComment,
+      });
+      setRiderReview(res.review);
+      if (res.rider) setRiderInfo(res.rider);
+      setRiderReviewFeedback({
+        type: 'success',
+        text: `Thank you! Your ${riderRating}-star rating for ${order.riderName} has been recorded.`,
+      });
+    } catch (err) {
+      setRiderReviewFeedback({
+        type: 'error',
+        text: err.message || 'Could not submit rider rating.',
+      });
+    } finally {
+      setSubmittingRiderReview(false);
+    }
+  }
+
   if (authLoading || loading) {
     return <p className="page-subtitle">Loading order tracking...</p>;
   }
@@ -151,8 +180,34 @@ export default function OrderTrackingPage() {
   }
 
   const currentStepIndex = STEPS.findIndex((s) => s.key === order.status);
-  const historyMap = new Map((order.statusHistory || []).map((entry) => [entry.status, entry]));
+  // Keep latest note per status step
+  const historyMap = new Map();
+  (order.statusHistory || []).forEach((entry) => {
+    historyMap.set(entry.status, entry);
+  });
   const isDelivered = order.status === 'delivered';
+
+  function getLiveStageHint() {
+    if (order.paymentStatus !== 'paid') {
+      return 'Complete payment so the restaurant receives your order.';
+    }
+    switch (order.status) {
+      case 'pending':
+        return 'Payment received. Waiting for the restaurant to accept your order.';
+      case 'confirmed':
+        return 'The restaurant accepted your order and will begin preparing soon.';
+      case 'preparing':
+        return order.riderName
+          ? `Kitchen is preparing your food. Rider ${order.riderName} is assigned for pickup.`
+          : 'Kitchen is preparing your food and notifying nearby available riders.';
+      case 'out_for_delivery':
+        return `Food has been handed over to ${order.riderName || 'your rider'} and left for delivery!`;
+      case 'delivered':
+        return `Order delivered${order.riderName ? ` by ${order.riderName}` : ''}. Enjoy your meal!`;
+      default:
+        return '';
+    }
+  }
 
   return (
     <div>
@@ -178,7 +233,7 @@ export default function OrderTrackingPage() {
 
         {order.paymentStatus !== 'paid' && (
           <Link href={`/checkout/pay/${order._id}`} className="btn btn-primary">
-            Complete Demo Payment
+            Complete Payment
           </Link>
         )}
       </div>
@@ -187,9 +242,12 @@ export default function OrderTrackingPage() {
 
       <div className={styles.grid}>
         <section className="card">
-          <h2 style={{ margin: '0 0 18px', fontSize: '1.1rem', fontWeight: 600 }}>
-            Delivery Progress
+          <h2 style={{ margin: '0 0 6px', fontSize: '1.1rem', fontWeight: 600 }}>
+            Live Delivery Progress
           </h2>
+          <p style={{ margin: '0 0 18px', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+            {getLiveStageHint()}
+          </p>
 
           <div className={styles.timeline}>
             {STEPS.map((step, index) => {
@@ -223,27 +281,36 @@ export default function OrderTrackingPage() {
               );
             })}
           </div>
-
-          <div className={styles.demoBar}>
-            <span className={styles.demoLabel}>
-              Phase 1 Practicum Helper: simulate restaurant & rider progress
-            </span>
-            <button
-              type="button"
-              onClick={handleAdvanceStatus}
-              disabled={advancing || isDelivered}
-              className="btn btn-secondary btn-sm"
-            >
-              {isDelivered
-                ? 'Order Delivered'
-                : advancing
-                  ? 'Advancing...'
-                  : 'Demo: Advance Order Status'}
-            </button>
-          </div>
         </section>
 
         <aside style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {order.riderId && (
+            <div className="card">
+              <h2 style={{ margin: '0 0 10px', fontSize: '1.05rem', fontWeight: 600 }}>
+                Delivery Rider
+              </h2>
+              <div style={{ fontWeight: 600, fontSize: '0.96rem' }}>{order.riderName}</div>
+              <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                {order.riderPhone}
+                {riderInfo?.vehicleType ? ` · ${riderInfo.vehicleType}` : ''}
+                {riderInfo?.ratingCount > 0
+                  ? ` · ★ ${riderInfo.ratingAvg} (${riderInfo.ratingCount})`
+                  : ''}
+              </div>
+              <div style={{ marginTop: '10px', fontSize: '0.84rem' }}>
+                {order.status === 'out_for_delivery' ? (
+                  <span className="status-pill status-pending">
+                    Food Handed Over · On the Way
+                  </span>
+                ) : order.status === 'delivered' ? (
+                  <span className="status-pill status-delivered">Delivered</span>
+                ) : (
+                  <span className="status-pill">Heading to Restaurant for Pickup</span>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="card">
             <h2 style={{ margin: '0 0 14px', fontSize: '1.05rem', fontWeight: 600 }}>
               Order Summary
@@ -279,7 +346,7 @@ export default function OrderTrackingPage() {
 
           <div className="card">
             <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem', fontWeight: 600 }}>
-              Delivery & Payment
+              Delivery &amp; Payment
             </h2>
             <p style={{ margin: '0 0 6px', fontSize: '0.9rem' }}>
               <strong>{order.deliveryAddress.fullName}</strong> · {order.deliveryAddress.phone}
@@ -305,6 +372,80 @@ export default function OrderTrackingPage() {
           </div>
         </aside>
       </div>
+
+      {isDelivered && order.riderId && (
+        <section className={styles.reviewSection}>
+          <div className="section-heading">
+            <h2>Rate Your Rider</h2>
+          </div>
+
+          <div className={styles.reviewItemCard}>
+            <div style={{ marginBottom: '12px' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.98rem' }}>{order.riderName}</div>
+              <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                Delivered your order
+                {riderInfo?.ratingCount > 0
+                  ? ` · Current rating ★ ${riderInfo.ratingAvg} (${riderInfo.ratingCount})`
+                  : ''}
+              </div>
+            </div>
+
+            {riderReviewFeedback && (
+              <div
+                className={`alert ${
+                  riderReviewFeedback.type === 'success' ? 'alert-success' : 'alert-error'
+                }`}
+              >
+                {riderReviewFeedback.text}
+              </div>
+            )}
+
+            {riderReview ? (
+              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--success)' }}>
+                ✓ You rated {order.riderName} {riderReview.rating}/5 stars
+                {riderReview.comment ? ` — "${riderReview.comment}"` : ''}.
+              </p>
+            ) : (
+              <form onSubmit={handleSubmitRiderReview}>
+                <div className={styles.starPicker} role="radiogroup" aria-label="Rider star rating">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRiderRating(star)}
+                      className={`${styles.starBtn} ${
+                        riderRating >= star ? styles.starActive : ''
+                      }`}
+                      aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+
+                <div className="field">
+                  <label htmlFor="rider-comment">Feedback for rider (optional)</label>
+                  <textarea
+                    id="rider-comment"
+                    value={riderComment}
+                    onChange={(e) => setRiderComment(e.target.value)}
+                    placeholder="Timely delivery, polite service, food arrived in great condition..."
+                    className="textarea"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submittingRiderReview}
+                  className="btn btn-primary btn-sm"
+                >
+                  {submittingRiderReview ? 'Submitting...' : 'Submit Rider Rating'}
+                </button>
+              </form>
+            )}
+          </div>
+        </section>
+      )}
 
       {isDelivered && (
         <section className={styles.reviewSection}>

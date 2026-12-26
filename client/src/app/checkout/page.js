@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatPromoExpiry, isPromoEndingSoon } from '@/lib/format';
 import styles from './checkout.module.css';
 
 const DELIVERY_FEE = 45;
@@ -26,6 +27,8 @@ export default function CheckoutPage() {
   const [appliedPromo, setAppliedPromo] = useState(null);
   const [promoFeedback, setPromoFeedback] = useState({ type: '', text: '' });
   const [validatingPromo, setValidatingPromo] = useState(false);
+  const [availableOffers, setAvailableOffers] = useState([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -36,6 +39,36 @@ export default function CheckoutPage() {
       setPhone((prev) => prev || user.phone || '');
     }
   }, [user]);
+
+  async function loadOffers() {
+    try {
+      const res = await api.get('/offers');
+      setAvailableOffers(res.offers || []);
+    } catch {
+      // ignore
+    }
+  }
+
+  useEffect(() => {
+    loadOffers();
+  }, []);
+
+  useEffect(() => {
+    if (availableOffers.length === 0) return undefined;
+    const hasSubHour = availableOffers.some(
+      (o) => new Date(o.expiresAt).getTime() - Date.now() < 60 * 60 * 1000
+    );
+    const interval = setInterval(() => {
+      setNowMs(Date.now());
+    }, hasSubHour ? 1000 : 15000);
+    return () => clearInterval(interval);
+  }, [availableOffers]);
+
+  useRealtimeEvents({
+    onOffersUpdated: () => {
+      loadOffers();
+    },
+  });
 
   if (!hydrated || authLoading) {
     return <p className="page-subtitle">Preparing checkout...</p>;
@@ -83,17 +116,19 @@ export default function CheckoutPage() {
   const discount = appliedPromo ? appliedPromo.discount : 0;
   const totalAmount = Math.max(0, subtotal - discount + DELIVERY_FEE);
 
-  async function handleApplyPromo() {
+  async function handleApplyPromo(codeOverride) {
+    const codeToApply = (typeof codeOverride === 'string' ? codeOverride : promoInput).trim();
     setPromoFeedback({ type: '', text: '' });
-    if (!promoInput.trim()) {
+    if (!codeToApply) {
       setPromoFeedback({ type: 'error', text: 'Enter a promo code first.' });
       return;
     }
 
+    setPromoInput(codeToApply.toUpperCase());
     setValidatingPromo(true);
     try {
       const res = await api.post('/offers/validate', {
-        code: promoInput.trim(),
+        code: codeToApply,
         subtotal,
       });
       setAppliedPromo({ code: res.code, discount: res.discount, title: res.title });
@@ -259,7 +294,7 @@ export default function CheckoutPage() {
             ) : (
               <button
                 type="button"
-                onClick={handleApplyPromo}
+                onClick={() => handleApplyPromo()}
                 disabled={validatingPromo}
                 className="btn btn-secondary"
               >
@@ -268,7 +303,59 @@ export default function CheckoutPage() {
             )}
           </div>
 
-          <p className={styles.promoHint}>Try codes: WELCOME10, FLAT50, or FEAST15</p>
+          {(() => {
+            const rankedOffers = [...availableOffers]
+              .filter((o) => new Date(o.expiresAt).getTime() > nowMs)
+              .sort((a, b) => new Date(a.expiresAt).getTime() - new Date(b.expiresAt).getTime());
+
+            if (rankedOffers.length === 0) return null;
+
+            return (
+              <div>
+                <p className={styles.promoHint}>Available offers (shortest time first):</p>
+                <div className={styles.offerList}>
+                  {rankedOffers.map((offer, idx) => {
+                    const urgent = isPromoEndingSoon(offer.expiresAt, nowMs);
+                    const highlight = urgent || idx === 0;
+                    const isApplied = appliedPromo?.code === offer.code;
+                    const meetsMin = subtotal >= offer.minOrderAmount;
+
+                    return (
+                      <div
+                        key={offer._id}
+                        className={`${styles.offerItem} ${highlight ? styles.offerItemUrgent : ''}`}
+                      >
+                        <div>
+                          <div className={styles.offerCodeRow}>
+                            <span className={styles.offerCode}>{offer.code}</span>
+                            {urgent && <span className={styles.offerUrgentPill}>Ending Soon</span>}
+                            <span style={{ fontSize: '0.78rem', fontWeight: 500 }}>
+                              {offer.title}
+                            </span>
+                          </div>
+                          <div className={styles.offerMeta}>
+                            <span className={highlight ? styles.offerTimerUrgent : ''}>
+                              {formatPromoExpiry(offer.expiresAt, nowMs)}
+                            </span>
+                            {' · '}Min {formatCurrency(offer.minOrderAmount)}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={validatingPromo || isApplied || !meetsMin}
+                          onClick={() => handleApplyPromo(offer.code)}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          {isApplied ? 'Applied' : meetsMin ? 'Apply' : `Min ৳${offer.minOrderAmount}`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {promoFeedback.text && (
             <div

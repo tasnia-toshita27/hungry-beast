@@ -2,14 +2,10 @@ const crypto = require('crypto');
 const env = require('../config/env');
 const orderRepository = require('../repositories/orderRepository');
 const paymentRepository = require('../repositories/paymentRepository');
+const realtimeService = require('./realtimeService');
 
 const ALLOWED_METHODS = ['demo_card', 'demo_wallet', 'cod'];
 
-/**
- * Demo payment provider implementation.
- * Replace or add new providers (e.g., stripe, sslcommerz) in `providers` below
- * without changing controllers or order models.
- */
 const demoProvider = {
   name: 'demo',
   async process({ order, method, outcome }) {
@@ -24,7 +20,7 @@ const demoProvider = {
       transactionRef,
       message:
         normalizedOutcome === 'paid'
-          ? 'Demo payment completed successfully.'
+          ? 'Demo payment completed successfully. Your order has been sent to the restaurant.'
           : 'Demo payment failed. You can retry with another method.',
     };
   },
@@ -87,7 +83,19 @@ async function processPayment({ orderId, customerId, method = 'demo_card', outco
     target.paymentStatus = result.status;
     target.paymentMethod = result.method;
     target.latestTransactionRef = result.transactionRef;
+    if (result.status === 'paid') {
+      target.statusHistory.push({
+        status: target.status,
+        timestamp: new Date().toISOString(),
+        note: `Payment confirmed (${result.transactionRef}). Sent to restaurant.`,
+      });
+    }
   });
+
+  if (result.status === 'paid') {
+    realtimeService.broadcast('order_created', { order: updatedOrder });
+    realtimeService.broadcast('order_updated', { order: updatedOrder });
+  }
 
   return {
     payment,

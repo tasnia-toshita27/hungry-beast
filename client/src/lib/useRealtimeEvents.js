@@ -38,6 +38,8 @@ export function useRealtimeEvents(handlers = {}) {
     listen('food_deleted', 'onFoodDeleted');
     listen('order_created', 'onOrderCreated');
     listen('order_updated', 'onOrderUpdated');
+    listen('rider_updated', 'onRiderUpdated');
+    listen('offers_updated', 'onOffersUpdated');
 
     return () => {
       source.close();

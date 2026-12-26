@@ -5,17 +5,11 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import { useAuth } from '@/context/AuthContext';
+import PromoManager from '@/components/PromoManager';
 import { formatCurrency, formatDateTime, formatOrderStatus } from '@/lib/format';
 import styles from './owner.module.css';
 
 const CATEGORIES = ['Burgers', 'Pizza', 'Rice & Bowls', 'Desserts', 'Drinks'];
-
-const NEXT_STATUS_ACTION = {
-  pending: { next: 'confirmed', label: 'Confirm Order' },
-  confirmed: { next: 'preparing', label: 'Start Preparing' },
-  preparing: { next: 'out_for_delivery', label: 'Send Out for Delivery' },
-  out_for_delivery: { next: 'delivered', label: 'Mark Delivered' },
-};
 
 const EMPTY_FORM = {
   restaurantId: '',
@@ -31,12 +25,14 @@ const EMPTY_FORM = {
 export default function OwnerDashboardPage() {
   const { user, loading: authLoading, isAuthenticated } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('menu');
+  const [activeTab, setActiveTab] = useState('orders');
   const [restaurants, setRestaurants] = useState([]);
   const [stats, setStats] = useState(null);
   const [foods, setFoods] = useState([]);
   const [orders, setOrders] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [availableRiders, setAvailableRiders] = useState([]);
+  const [offers, setOffers] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -47,8 +43,9 @@ export default function OwnerDashboardPage() {
   const [restaurantFilter, setRestaurantFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState('all');
 
-  // Stock draft edits & busy states
+  // Stock & rider assignment drafts
   const [stockDrafts, setStockDrafts] = useState({});
+  const [selectedRiderByOrder, setSelectedRiderByOrder] = useState({});
   const [busyFoodId, setBusyFoodId] = useState(null);
   const [busyOrderId, setBusyOrderId] = useState(null);
 
@@ -69,6 +66,8 @@ export default function OwnerDashboardPage() {
       setFoods(res.foods || []);
       setOrders(res.orders || []);
       setReviews(res.reviews || []);
+      setAvailableRiders(res.availableRiders || []);
+      setOffers(res.offers || []);
 
       const drafts = {};
       (res.foods || []).forEach((f) => {
@@ -119,21 +118,16 @@ export default function OwnerDashboardPage() {
       });
     },
     onOrderCreated: ({ order }) => {
-      if (!order) return;
-      setOrders((prev) => {
-        if (prev.some((o) => o._id === order._id)) return prev;
-        const nextOrders = [order, ...prev];
-        setFoods((currFoods) => {
-          recomputeStats(currFoods, nextOrders);
-          return currFoods;
-        });
-        return nextOrders;
-      });
+      if (!order || order.paymentStatus !== 'paid') return;
+      loadDashboard();
     },
     onOrderUpdated: ({ order }) => {
-      if (!order) return;
+      if (!order || order.paymentStatus !== 'paid') return;
       setOrders((prev) => {
-        const nextOrders = prev.map((o) => (o._id === order._id ? order : o));
+        const exists = prev.some((o) => o._id === order._id);
+        const nextOrders = exists
+          ? prev.map((o) => (o._id === order._id ? order : o))
+          : [order, ...prev];
         setFoods((currFoods) => {
           recomputeStats(currFoods, nextOrders);
           return currFoods;
@@ -141,7 +135,34 @@ export default function OwnerDashboardPage() {
         return nextOrders;
       });
     },
+    onRiderUpdated: () => {
+      if (isAuthenticated && (user?.role === 'restaurant_owner' || user?.role === 'admin')) {
+        loadDashboard();
+      }
+    },
   });
+
+  function flashNotice(message) {
+    setNotice(message);
+    setTimeout(() => {
+      setNotice((curr) => (curr === message ? '' : curr));
+    }, 3500);
+  }
+
+  function recomputeStats(nextFoods, nextOrders) {
+    setStats((prev) => ({
+      ...(prev || {}),
+      totalItems: nextFoods.length,
+      outOfStockCount: nextFoods.filter((f) => (Number(f.stock) || 0) <= 0 || !f.isAvailable)
+        .length,
+      lowStockCount: nextFoods.filter((f) => f.stock > 0 && f.stock <= 3).length,
+      totalOrders: nextOrders.length,
+      activeOrdersCount: nextOrders.filter((o) => o.status !== 'delivered').length,
+      totalRevenue: nextOrders
+        .filter((o) => o.paymentStatus === 'paid' || o.status === 'delivered')
+        .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0),
+    }));
+  }
 
   async function handlePhotoUpload(e) {
     const file = e.target.files?.[0];
@@ -183,13 +204,6 @@ export default function OwnerDashboardPage() {
     }
   }
 
-  function flashNotice(message) {
-    setNotice(message);
-    setTimeout(() => {
-      setNotice((curr) => (curr === message ? '' : curr));
-    }, 3000);
-  }
-
   async function handleUpdateStock(food, nextStockValue) {
     const parsed = Math.max(0, parseInt(nextStockValue, 10) || 0);
     setBusyFoodId(food._id);
@@ -197,9 +211,10 @@ export default function OwnerDashboardPage() {
     try {
       const res = await api.patch(`/owner/foods/${food._id}`, { stock: parsed });
       const updated = res.food;
-      setFoods((prev) => prev.map((f) => (f._id === updated._id ? updated : f)));
+      const nextFoods = foods.map((f) => (f._id === updated._id ? updated : f));
+      setFoods(nextFoods);
       setStockDrafts((prev) => ({ ...prev, [updated._id]: String(updated.stock) }));
-      recomputeStats(foods.map((f) => (f._id === updated._id ? updated : f)), orders);
+      recomputeStats(nextFoods, orders);
       flashNotice(
         updated.stock === 0
           ? `${updated.name} marked as Stock Out.`
@@ -210,21 +225,6 @@ export default function OwnerDashboardPage() {
     } finally {
       setBusyFoodId(null);
     }
-  }
-
-  function recomputeStats(nextFoods, nextOrders) {
-    setStats((prev) => ({
-      ...(prev || {}),
-      totalItems: nextFoods.length,
-      outOfStockCount: nextFoods.filter((f) => (Number(f.stock) || 0) <= 0 || !f.isAvailable)
-        .length,
-      lowStockCount: nextFoods.filter((f) => f.stock > 0 && f.stock <= 3).length,
-      totalOrders: nextOrders.length,
-      activeOrdersCount: nextOrders.filter((o) => o.status !== 'delivered').length,
-      totalRevenue: nextOrders
-        .filter((o) => o.paymentStatus === 'paid' || o.status === 'delivered')
-        .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0),
-    }));
   }
 
   function openCreateForm() {
@@ -325,6 +325,25 @@ export default function OwnerDashboardPage() {
     }
   }
 
+  async function handleAssignRider(orderId) {
+    const riderId = selectedRiderByOrder[orderId] || availableRiders[0]?._id;
+    if (!riderId) {
+      setError('No available riders online right now.');
+      return;
+    }
+    setBusyOrderId(orderId);
+    setError('');
+    try {
+      const res = await api.patch(`/owner/orders/${orderId}/assign-rider`, { riderId });
+      setOrders((prev) => prev.map((o) => (o._id === res.order._id ? res.order : o)));
+      flashNotice(`Assigned rider ${res.order.riderName} to order ${res.order.orderNumber}.`);
+    } catch (err) {
+      setError(err.message || 'Failed to assign rider.');
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
   if (authLoading || loading) {
     return <p className="page-subtitle">Loading Restaurant Owner Dashboard...</p>;
   }
@@ -333,7 +352,7 @@ export default function OwnerDashboardPage() {
     return (
       <div className="empty-state">
         <h3>Sign in required</h3>
-        <p>Log in with a restaurant owner account to manage menu stock and incoming orders.</p>
+        <p>Log in with a restaurant owner account to manage menu stock, promos, and incoming orders.</p>
         <Link href="/login" className="btn btn-primary">
           Go to Login
         </Link>
@@ -384,7 +403,8 @@ export default function OwnerDashboardPage() {
           <h1 className="page-title">Restaurant Owner Dashboard</h1>
           <p className="page-subtitle">
             Signed in as {user.name} · Managing {restaurants.length}{' '}
-            {restaurants.length === 1 ? 'kitchen' : 'kitchens'}
+            {restaurants.length === 1 ? 'kitchen' : 'kitchens'} · {availableRiders.length} nearby{' '}
+            {availableRiders.length === 1 ? 'rider' : 'riders'} online
           </p>
         </div>
 
@@ -404,23 +424,23 @@ export default function OwnerDashboardPage() {
       {stats && (
         <section className={styles.statsGrid} aria-label="Dashboard summary">
           <div className={styles.statCard}>
-            <div className={styles.statLabel}>Menu Items</div>
-            <div className={styles.statValue}>{stats.totalItems}</div>
+            <div className={styles.statLabel}>Paid Orders</div>
+            <div className={styles.statValue}>{stats.activeOrdersCount} Active</div>
+            <div className={styles.statSub}>{stats.totalOrders} total paid orders</div>
+          </div>
+
+          <div className={styles.statCard}>
+            <div className={styles.statLabel}>Menu &amp; Stock</div>
+            <div className={styles.statValue}>{stats.totalItems} Dishes</div>
             <div className={styles.statSub}>
-              {stats.totalItems - stats.outOfStockCount} currently available
+              {stats.outOfStockCount} Stock Out · {stats.lowStockCount} low stock
             </div>
           </div>
 
           <div className={styles.statCard}>
-            <div className={styles.statLabel}>Stock Alerts</div>
-            <div className={styles.statValue}>{stats.outOfStockCount} Out</div>
-            <div className={styles.statSub}>{stats.lowStockCount} low stock (≤ 3 left)</div>
-          </div>
-
-          <div className={styles.statCard}>
-            <div className={styles.statLabel}>Active Orders</div>
-            <div className={styles.statValue}>{stats.activeOrdersCount}</div>
-            <div className={styles.statSub}>{stats.totalOrders} total orders</div>
+            <div className={styles.statLabel}>Nearby Riders</div>
+            <div className={styles.statValue}>{availableRiders.length} Online</div>
+            <div className={styles.statSub}>Available for order pickup</div>
           </div>
 
           <div className={styles.statCard}>
@@ -435,6 +455,15 @@ export default function OwnerDashboardPage() {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === 'orders'}
+          onClick={() => setActiveTab('orders')}
+          className={`${styles.tab} ${activeTab === 'orders' ? styles.tabActive : ''}`}
+        >
+          Incoming Orders ({orders.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === 'menu'}
           onClick={() => setActiveTab('menu')}
           className={`${styles.tab} ${activeTab === 'menu' ? styles.tabActive : ''}`}
@@ -444,11 +473,11 @@ export default function OwnerDashboardPage() {
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'orders'}
-          onClick={() => setActiveTab('orders')}
-          className={`${styles.tab} ${activeTab === 'orders' ? styles.tabActive : ''}`}
+          aria-selected={activeTab === 'offers'}
+          onClick={() => setActiveTab('offers')}
+          className={`${styles.tab} ${activeTab === 'offers' ? styles.tabActive : ''}`}
         >
-          Orders ({orders.length})
+          Promo Offers ({offers.length})
         </button>
         <button
           type="button"
@@ -460,6 +489,187 @@ export default function OwnerDashboardPage() {
           Reviews ({reviews.length})
         </button>
       </div>
+
+      {activeTab === 'orders' && (
+        <section>
+          <p style={{ margin: '0 0 16px', fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+            Only successfully paid customer orders appear here. Accept → Start Preparing (notifies
+            nearby riders) → Assign or wait for a Rider → Hand Over to Rider. Delivery completion
+            updates automatically when the rider delivers.
+          </p>
+
+          {orders.length === 0 ? (
+            <div className="empty-state">
+              <h3>No paid orders yet</h3>
+              <p>Once a customer completes payment, their order will appear here immediately.</p>
+            </div>
+          ) : (
+            orders.map((order) => {
+              const isBusy = busyOrderId === order._id;
+              const selectedRiderId =
+                selectedRiderByOrder[order._id] || availableRiders[0]?._id || '';
+
+              return (
+                <article key={order._id} className={styles.orderCard}>
+                  <div className={styles.orderTop}>
+                    <div>
+                      <div className={styles.orderTitle}>
+                        <span className={styles.orderNum}>{order.orderNumber}</span>
+                        <span className={`status-pill status-${order.status}`}>
+                          {formatOrderStatus(order.status)}
+                        </span>
+                        <span className="status-pill status-paid">Paid</span>
+                      </div>
+                      <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                        Placed {formatDateTime(order.createdAt)} · Total{' '}
+                        <strong>{formatCurrency(order.totalAmount)}</strong>
+                      </div>
+                    </div>
+
+                    <div className={styles.orderActions}>
+                      {order.status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleOrderStatusUpdate(order._id, 'confirmed')}
+                          className="btn btn-primary btn-sm"
+                        >
+                          {isBusy ? 'Updating...' : 'Accept Order'}
+                        </button>
+                      )}
+
+                      {order.status === 'confirmed' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleOrderStatusUpdate(order._id, 'preparing')}
+                          className="btn btn-primary btn-sm"
+                        >
+                          {isBusy ? 'Updating...' : 'Start Preparing'}
+                        </button>
+                      )}
+
+                      {order.status === 'preparing' && order.riderId && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleOrderStatusUpdate(order._id, 'out_for_delivery')}
+                          className="btn btn-primary btn-sm"
+                        >
+                          {isBusy ? 'Updating...' : 'Hand Over to Rider'}
+                        </button>
+                      )}
+
+                      {order.status === 'out_for_delivery' && (
+                        <span className="status-pill status-pending">
+                          With Rider ({order.riderName})
+                        </span>
+                      )}
+
+                      {order.status === 'delivered' && (
+                        <span className="status-pill status-delivered">
+                          Delivered{order.riderName ? ` by ${order.riderName}` : ''}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className={styles.orderBody}>
+                    <div className={styles.orderItems}>
+                      <strong>Items</strong>
+                      {order.items.map((item) => (
+                        <div key={item.foodId}>
+                          {item.quantity}× {item.name}{' '}
+                          <span style={{ color: 'var(--text-muted)' }}>
+                            ({formatCurrency(item.price * item.quantity)})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div>
+                      <strong>Delivery Details</strong>
+                      <div style={{ marginTop: '6px' }}>
+                        {order.deliveryAddress.fullName} · {order.deliveryAddress.phone}
+                      </div>
+                      <div style={{ color: 'var(--text-muted)' }}>
+                        {order.deliveryAddress.street}, {order.deliveryAddress.city}
+                      </div>
+                      {order.deliveryAddress.notes && (
+                        <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                          Note: {order.deliveryAddress.notes}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {order.status === 'preparing' && (
+                    <div
+                      style={{
+                        marginTop: '16px',
+                        paddingTop: '14px',
+                        borderTop: '1px solid var(--border)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      {order.riderId ? (
+                        <div style={{ fontSize: '0.88rem' }}>
+                          <strong>Assigned Rider:</strong> {order.riderName} ({order.riderPhone}) —
+                          ready for handover.
+                        </div>
+                      ) : (
+                        <>
+                          <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+                            Broadcasted to nearby available riders — or assign one directly:
+                          </div>
+                          {availableRiders.length > 0 ? (
+                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                              <select
+                                value={selectedRiderId}
+                                onChange={(e) =>
+                                  setSelectedRiderByOrder((prev) => ({
+                                    ...prev,
+                                    [order._id]: e.target.value,
+                                  }))
+                                }
+                                className="select"
+                                style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
+                                aria-label="Select rider to assign"
+                              >
+                                {availableRiders.map((r) => (
+                                  <option key={r._id} value={r._id}>
+                                    {r.name} ({r.distanceKm || 1.5} km · ★ {r.ratingAvg || 'New'})
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleAssignRider(order._id)}
+                                className="btn btn-secondary btn-sm"
+                              >
+                                Assign Rider
+                              </button>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '0.84rem', color: 'var(--warning)' }}>
+                              No riders currently online.
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })
+          )}
+        </section>
+      )}
 
       {activeTab === 'menu' && (
         <section>
@@ -808,85 +1018,15 @@ export default function OwnerDashboardPage() {
         </section>
       )}
 
-      {activeTab === 'orders' && (
+      {activeTab === 'offers' && (
         <section>
-          {orders.length === 0 ? (
-            <div className="empty-state">
-              <h3>No incoming orders yet</h3>
-              <p>Customer orders placed for your dishes will appear here in real time.</p>
-            </div>
-          ) : (
-            orders.map((order) => {
-              const nextAction = NEXT_STATUS_ACTION[order.status];
-              const isBusy = busyOrderId === order._id;
-
-              return (
-                <article key={order._id} className={styles.orderCard}>
-                  <div className={styles.orderTop}>
-                    <div>
-                      <div className={styles.orderTitle}>
-                        <span className={styles.orderNum}>{order.orderNumber}</span>
-                        <span className={`status-pill status-${order.status}`}>
-                          {formatOrderStatus(order.status)}
-                        </span>
-                        <span className={`status-pill status-${order.paymentStatus}`}>
-                          Payment: {order.paymentStatus}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                        Placed {formatDateTime(order.createdAt)} · Total{' '}
-                        <strong>{formatCurrency(order.totalAmount)}</strong>
-                      </div>
-                    </div>
-
-                    <div className={styles.orderActions}>
-                      {nextAction ? (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleOrderStatusUpdate(order._id, nextAction.next)}
-                          className="btn btn-primary btn-sm"
-                        >
-                          {isBusy ? 'Updating...' : nextAction.label}
-                        </button>
-                      ) : (
-                        <span className="status-pill status-delivered">Completed</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className={styles.orderBody}>
-                    <div className={styles.orderItems}>
-                      <strong>Items</strong>
-                      {order.items.map((item) => (
-                        <div key={item.foodId}>
-                          {item.quantity}× {item.name}{' '}
-                          <span style={{ color: 'var(--text-muted)' }}>
-                            ({formatCurrency(item.price * item.quantity)})
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div>
-                      <strong>Delivery Details</strong>
-                      <div style={{ marginTop: '6px' }}>
-                        {order.deliveryAddress.fullName} · {order.deliveryAddress.phone}
-                      </div>
-                      <div style={{ color: 'var(--text-muted)' }}>
-                        {order.deliveryAddress.street}, {order.deliveryAddress.city}
-                      </div>
-                      {order.deliveryAddress.notes && (
-                        <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-                          Note: {order.deliveryAddress.notes}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })
-          )}
+          <PromoManager
+            apiPrefix="/owner"
+            offers={offers}
+            onOffersChange={setOffers}
+            onNotice={flashNotice}
+            onError={setError}
+          />
         </section>
       )}
 

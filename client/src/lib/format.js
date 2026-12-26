@@ -18,12 +18,41 @@ export function formatDateTime(isoString) {
 export function formatOrderStatus(status) {
   const map = {
     pending: 'Pending',
-    confirmed: 'Confirmed',
+    confirmed: 'Accepted by Restaurant',
     preparing: 'Preparing',
-    out_for_delivery: 'Out for Delivery',
+    out_for_delivery: 'Handed Over · Out for Delivery',
     delivered: 'Delivered',
   };
   return map[status] || status;
+}
+
+export function formatPromoExpiry(expiresAt, nowMs = Date.now()) {
+  if (!expiresAt) return '';
+  const diffMs = new Date(expiresAt).getTime() - nowMs;
+  if (diffMs <= 0) return 'Expired';
+  const totalSeconds = Math.floor(diffMs / 1000);
+  if (totalSeconds < 3600) {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return mins > 0 ? `Ends in ${mins}m ${secs}s` : `Ends in ${secs}s`;
+  }
+  const totalHours = Math.floor(totalSeconds / 3600);
+  if (totalHours < 24) {
+    const mins = Math.floor((totalSeconds % 3600) / 60);
+    return `Ends in ${totalHours}h ${mins}m`;
+  }
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  if (days < 7 && remHours > 0) {
+    return `Ends in ${days}d ${remHours}h`;
+  }
+  return `Ends in ${days} day${days === 1 ? '' : 's'}`;
+}
+
+export function isPromoEndingSoon(expiresAt, nowMs = Date.now()) {
+  if (!expiresAt) return false;
+  const diffMs = new Date(expiresAt).getTime() - nowMs;
+  return diffMs > 0 && diffMs <= 24 * 60 * 60 * 1000;
 }
 
 export function formatPaymentMethod(method) {

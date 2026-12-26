@@ -5,6 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
+import {
+  formatCurrency,
+  formatDateTime,
+  formatPromoExpiry,
+  isPromoEndingSoon,
+} from '@/lib/format';
 import FoodCard from '@/components/FoodCard';
 import styles from './page.module.css';
 
@@ -16,8 +22,19 @@ export default function HomePage() {
   const [activeCategory, setActiveCategory] = useState('All');
   const [foods, setFoods] = useState([]);
   const [offers, setOffers] = useState([]);
+  const [copiedCode, setCopiedCode] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  async function refreshOffers() {
+    try {
+      const offersRes = await api.get('/offers');
+      setOffers(offersRes.offers || []);
+    } catch {
+      // ignore background refresh error
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -57,6 +74,18 @@ export default function HomePage() {
     };
   }, [activeCategory]);
 
+  // Live countdown ticker (1s when any promo has < 1 hour left, otherwise 15s)
+  useEffect(() => {
+    if (offers.length === 0) return undefined;
+    const hasSubHour = offers.some(
+      (o) => new Date(o.expiresAt).getTime() - Date.now() < 60 * 60 * 1000
+    );
+    const interval = setInterval(() => {
+      setNowMs(Date.now());
+    }, hasSubHour ? 1000 : 15000);
+    return () => clearInterval(interval);
+  }, [offers]);
+
   useRealtimeEvents({
     onStockUpdate: ({ updates = [] }) => {
       const map = new Map(updates.map((u) => [u._id, u]));
@@ -73,6 +102,9 @@ export default function HomePage() {
     onFoodDeleted: ({ foodId }) => {
       setFoods((prev) => prev.filter((f) => f._id !== foodId));
     },
+    onOffersUpdated: () => {
+      refreshOffers();
+    },
   });
 
   function handleSearchSubmit(e) {
@@ -84,6 +116,21 @@ export default function HomePage() {
       router.push('/menu');
     }
   }
+
+  function handleCopyCode(code) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
+    setCopiedCode(code);
+    setTimeout(() => {
+      setCopiedCode((curr) => (curr === code ? '' : curr));
+    }, 1500);
+  }
+
+  // Filter out expired offers and rank soonest-expiring first
+  const activeRankedOffers = [...offers]
+    .filter((o) => new Date(o.expiresAt).getTime() > nowMs)
+    .sort((a, b) => new Date(a.expiresAt).getTime() - new Date(b.expiresAt).getTime());
 
   return (
     <div>
@@ -123,20 +170,65 @@ export default function HomePage() {
         </div>
       </section>
 
-      {offers.length > 0 && (
-        <section className={styles.promoBanner} aria-label="Active promo offers">
-          <div>
-            <h2 className={styles.promoTitle}>Active Promo Codes</h2>
-            <p className={styles.promoDesc}>
-              Apply at checkout to save on your order. {offers[0].description}
-            </p>
+      {activeRankedOffers.length > 0 && (
+        <section className={styles.promoSection} aria-label="Active promo offers">
+          <div className={styles.promoHeader}>
+            <h2>Active Promo Codes</h2>
+            <span className={styles.promoSub}>Ranked by shortest time left · Click to copy</span>
           </div>
-          <div className={styles.promoCodes}>
-            {offers.map((offer) => (
-              <span key={offer._id} className={styles.promoCode} title={offer.description}>
-                {offer.code}
-              </span>
-            ))}
+
+          <div className={styles.promoGrid}>
+            {activeRankedOffers.map((offer, index) => {
+              const urgent = isPromoEndingSoon(offer.expiresAt, nowMs);
+              const isShortest = index === 0;
+              const highlight = urgent || isShortest;
+
+              return (
+                <button
+                  key={offer._id}
+                  type="button"
+                  onClick={() => handleCopyCode(offer.code)}
+                  className={`${styles.promoCard} ${highlight ? styles.promoCardUrgent : ''}`}
+                  title={`Expires ${formatDateTime(offer.expiresAt)}`}
+                >
+                  <div>
+                    <div className={styles.promoTop}>
+                      <span className={styles.promoCode}>{offer.code}</span>
+                      {urgent ? (
+                        <span className={styles.promoUrgentTag}>Ending Soon</span>
+                      ) : isShortest ? (
+                        <span className={styles.promoUrgentTag}>Shortest Window</span>
+                      ) : (
+                        <span className={styles.promoRankTag}>
+                          Min {formatCurrency(offer.minOrderAmount)}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className={styles.promoTitle} style={{ marginTop: '10px' }}>
+                      {offer.title}
+                    </p>
+                    <p className={styles.promoDesc}>
+                      {offer.description ||
+                        `Min order ${formatCurrency(offer.minOrderAmount)}`}
+                    </p>
+                  </div>
+
+                  <div className={styles.promoFooter}>
+                    <span
+                      className={`${styles.promoCountdown} ${
+                        highlight ? styles.promoCountdownUrgent : ''
+                      }`}
+                    >
+                      {formatPromoExpiry(offer.expiresAt, nowMs)}
+                    </span>
+                    <span className={styles.promoCopyHint}>
+                      {copiedCode === offer.code ? 'Copied!' : 'Copy code'}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
       )}

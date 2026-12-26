@@ -4,6 +4,9 @@ const crypto = require('crypto');
 const foodRepository = require('../repositories/foodRepository');
 const orderRepository = require('../repositories/orderRepository');
 const reviewRepository = require('../repositories/reviewRepository');
+const userRepository = require('../repositories/userRepository');
+const offerRepository = require('../repositories/offerRepository');
+const offerService = require('../services/offerService');
 const realtimeService = require('../services/realtimeService');
 
 const MIME_TO_EXT = {
@@ -16,21 +19,7 @@ const MIME_TO_EXT = {
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 
-const ALLOWED_ORDER_STATUSES = [
-  'pending',
-  'confirmed',
-  'preparing',
-  'out_for_delivery',
-  'delivered',
-];
-
-const STATUS_NOTES = {
-  pending: 'Order placed by customer.',
-  confirmed: 'Restaurant confirmed the order.',
-  preparing: 'Kitchen started preparing your dishes.',
-  out_for_delivery: 'Order handed off for delivery.',
-  delivered: 'Order delivered to customer.',
-};
+const OWNER_ALLOWED_STATUSES = ['confirmed', 'preparing', 'out_for_delivery'];
 
 async function getOwnerRestaurants(user) {
   return foodRepository.findRestaurantsByOwner(user._id);
@@ -44,9 +33,11 @@ async function getDashboard(req, res, next) {
     const foodIds = foods.map((f) => f._id);
     const foodNameMap = new Map(foods.map((f) => [f._id, f.name]));
 
-    const [orders, rawReviews] = await Promise.all([
-      orderRepository.findByFoodIds(foodIds),
+    const [orders, rawReviews, availableRiders, offers] = await Promise.all([
+      orderRepository.findByRestaurantIds(restaurantIds, { paidOnly: true }),
       reviewRepository.findByFoodIds(foodIds),
+      userRepository.findAvailableRiders(),
+      offerRepository.findAll(),
     ]);
 
     const reviews = rawReviews.map((rev) => ({
@@ -71,10 +62,13 @@ async function getDashboard(req, res, next) {
         activeOrdersCount,
         totalRevenue,
         totalReviews: reviews.length,
+        totalOffers: offers.length,
       },
       foods,
       orders,
       reviews,
+      availableRiders,
+      offers,
     });
   } catch (error) {
     return next(error);
@@ -186,44 +180,170 @@ async function deleteFood(req, res, next) {
   }
 }
 
+async function verifyOwnerOrderAccess(user, orderId) {
+  const order = await orderRepository.findById(orderId);
+  if (!order) {
+    const err = new Error('Order not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (order.paymentStatus !== 'paid') {
+    const err = new Error('Only paid orders can be processed by the restaurant.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const restaurants = await getOwnerRestaurants(user);
+  const restIds = new Set(restaurants.map((r) => r._id));
+  const foods = await foodRepository.findByRestaurantIds(restaurants.map((r) => r._id));
+  const ownerFoodIds = new Set(foods.map((f) => f._id));
+  const hasOwnerItem = order.items.some(
+    (item) => restIds.has(item.restaurantId) || ownerFoodIds.has(item.foodId)
+  );
+
+  if (!hasOwnerItem && user.role !== 'admin') {
+    const err = new Error('This order does not belong to your restaurant.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  return order;
+}
+
 async function updateOrderStatus(req, res, next) {
   try {
     const { status } = req.body;
-    if (!ALLOWED_ORDER_STATUSES.includes(status)) {
+    if (!OWNER_ALLOWED_STATUSES.includes(status)) {
       return res.status(400).json({
-        message: `Invalid status. Allowed: ${ALLOWED_ORDER_STATUSES.join(', ')}.`,
+        message:
+          'Restaurants can update orders to confirmed, preparing, or out_for_delivery (handover). Delivery completion is confirmed by the rider.',
       });
     }
 
-    const order = await orderRepository.findById(req.params.id);
-    if (!order) {
-      return res.status(404).json({ message: 'Order not found.' });
-    }
-
-    const restaurants = await getOwnerRestaurants(req.user);
-    const foods = await foodRepository.findByRestaurantIds(restaurants.map((r) => r._id));
-    const ownerFoodIds = new Set(foods.map((f) => f._id));
-    const hasOwnerItem = order.items.some((item) => ownerFoodIds.has(item.foodId));
-
-    if (!hasOwnerItem && req.user.role !== 'admin') {
-      return res.status(403).json({ message: 'This order does not belong to your restaurant.' });
-    }
+    const order = await verifyOwnerOrderAccess(req.user, req.params.id);
 
     if (order.status === status) {
       return res.json({ order });
     }
 
+    if (status === 'confirmed' && order.status !== 'pending') {
+      return res.status(400).json({ message: 'Only pending orders can be accepted.' });
+    }
+    if (status === 'preparing' && order.status !== 'confirmed') {
+      return res.status(400).json({ message: 'Accept the order before starting preparation.' });
+    }
+    if (status === 'out_for_delivery') {
+      if (order.status !== 'preparing') {
+        return res.status(400).json({ message: 'Order must be in preparing status before handover.' });
+      }
+      if (!order.riderId) {
+        return res.status(400).json({
+          message: 'Assign a rider or wait for a nearby rider to accept before handing over the food.',
+        });
+      }
+    }
+
+    const noteMap = {
+      confirmed: 'Restaurant accepted your order.',
+      preparing: 'Kitchen is preparing your food. Nearby riders have been notified.',
+      out_for_delivery: `Food handed over to rider ${order.riderName} and left for delivery.`,
+    };
+
+    const now = new Date().toISOString();
     const updatedOrder = await orderRepository.update(order._id, (target) => {
       target.status = status;
+      if (status === 'out_for_delivery') {
+        target.handedOverAt = now;
+      }
       target.statusHistory.push({
         status,
-        timestamp: new Date().toISOString(),
-        note: `${STATUS_NOTES[status] || 'Status updated.'} (Updated by restaurant)`,
+        timestamp: now,
+        note: noteMap[status],
       });
     });
 
     realtimeService.broadcast('order_updated', { order: updatedOrder });
     return res.json({ order: updatedOrder });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function assignRiderToOrder(req, res, next) {
+  try {
+    const { riderId } = req.body;
+    if (!riderId) {
+      return res.status(400).json({ message: 'Please select a rider to assign.' });
+    }
+
+    const order = await verifyOwnerOrderAccess(req.user, req.params.id);
+    if (order.status !== 'preparing') {
+      return res.status(400).json({
+        message: 'You can assign a rider once the order is in preparing status.',
+      });
+    }
+
+    const rider = await userRepository.findById(riderId);
+    if (!rider || rider.role !== 'rider') {
+      return res.status(404).json({ message: 'Selected rider was not found.' });
+    }
+    if (rider.isAvailable === false) {
+      return res.status(400).json({ message: `${rider.name} is currently offline.` });
+    }
+
+    const now = new Date().toISOString();
+    const updatedOrder = await orderRepository.update(order._id, (target) => {
+      target.riderId = rider._id;
+      target.riderName = rider.name;
+      target.riderPhone = rider.phone || '';
+      target.riderAssignedAt = now;
+      target.statusHistory.push({
+        status: target.status,
+        timestamp: now,
+        note: `Restaurant assigned rider ${rider.name} for pickup.`,
+      });
+    });
+
+    realtimeService.broadcast('order_updated', { order: updatedOrder });
+    return res.json({ order: updatedOrder });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function createOffer(req, res, next) {
+  try {
+    const offer = await offerService.createValidatedOffer(req.body, {
+      id: req.user._id,
+      name: req.user.name,
+      role: req.user.role,
+    });
+    realtimeService.broadcast('offers_updated', { offer });
+    return res.status(201).json({ offer });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function updateOffer(req, res, next) {
+  try {
+    const offer = await offerService.updateValidatedOffer(req.params.id, req.body);
+    realtimeService.broadcast('offers_updated', { offer });
+    return res.json({ offer });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function deleteOffer(req, res, next) {
+  try {
+    const deleted = await offerRepository.remove(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ message: 'Promo offer not found.' });
+    }
+    realtimeService.broadcast('offers_updated', { deletedId: deleted._id });
+    return res.json({ deletedId: deleted._id, message: `Promo code ${deleted.code} deleted.` });
   } catch (error) {
     return next(error);
   }
@@ -238,7 +358,9 @@ async function uploadFoodImage(req, res, next) {
 
     const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
     if (!match) {
-      return res.status(400).json({ message: 'Invalid image format. Please upload a JPG, PNG, WebP, or GIF image.' });
+      return res.status(400).json({
+        message: 'Invalid image format. Please upload a JPG, PNG, WebP, or GIF image.',
+      });
     }
 
     const mimeType = match[1].toLowerCase();
@@ -252,10 +374,11 @@ async function uploadFoodImage(req, res, next) {
       return res.status(400).json({ message: 'Image must be 5 MB or smaller.' });
     }
 
-    const safeBase = String(filename)
-      .replace(/\.[^/.]+$/, '')
-      .replace(/[^a-zA-Z0-9-_]/g, '_')
-      .slice(0, 32) || 'dish';
+    const safeBase =
+      String(filename)
+        .replace(/\.[^/.]+$/, '')
+        .replace(/[^a-zA-Z0-9-_]/g, '_')
+        .slice(0, 32) || 'dish';
     const uniqueName = `${safeBase}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}${ext}`;
     const uploadsDir = path.join(__dirname, '..', '..', 'public', 'uploads');
     fs.mkdirSync(uploadsDir, { recursive: true });
@@ -277,5 +400,9 @@ module.exports = {
   updateFood,
   deleteFood,
   updateOrderStatus,
+  assignRiderToOrder,
+  createOffer,
+  updateOffer,
+  deleteOffer,
   uploadFoodImage,
 };

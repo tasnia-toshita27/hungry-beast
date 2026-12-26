@@ -2,6 +2,7 @@ const foodRepository = require('../repositories/foodRepository');
 const orderRepository = require('../repositories/orderRepository');
 const paymentRepository = require('../repositories/paymentRepository');
 const reviewRepository = require('../repositories/reviewRepository');
+const userRepository = require('../repositories/userRepository');
 const { validateAndCalculateOffer } = require('../services/offerService');
 const realtimeService = require('../services/realtimeService');
 
@@ -35,8 +36,12 @@ async function createOrder(req, res, next) {
     }
 
     const foodIds = items.map((item) => item.foodId);
-    const dbFoods = await foodRepository.findByIds(foodIds);
+    const [dbFoods, allRestaurants] = await Promise.all([
+      foodRepository.findByIds(foodIds),
+      foodRepository.findAllRestaurants(),
+    ]);
     const foodMap = new Map(dbFoods.map((f) => [f._id, f]));
+    const restaurantMap = new Map(allRestaurants.map((r) => [r._id, r]));
 
     const normalizedItems = [];
     let subtotal = 0;
@@ -45,6 +50,12 @@ async function createOrder(req, res, next) {
       const food = foodMap.get(cartItem.foodId);
       if (!food) {
         return res.status(400).json({ message: `Food item not found: ${cartItem.foodId}` });
+      }
+      const restaurant = restaurantMap.get(food.restaurantId);
+      if (restaurant && restaurant.isOpen === false) {
+        return res.status(400).json({
+          message: `${restaurant.name} is currently closed and not accepting new orders.`,
+        });
       }
       const availableStock = Number(food.stock) || 0;
       if (!food.isAvailable || availableStock <= 0) {
@@ -61,6 +72,7 @@ async function createOrder(req, res, next) {
 
       normalizedItems.push({
         foodId: food._id,
+        restaurantId: food.restaurantId,
         name: food.name,
         restaurantName: food.restaurantName,
         price: food.price,
@@ -112,13 +124,12 @@ async function createOrder(req, res, next) {
         {
           status: 'pending',
           timestamp: now,
-          note: 'Order placed by customer.',
+          note: 'Order created. Complete payment to send it to the restaurant.',
         },
       ],
     });
 
     realtimeService.broadcastStockUpdate(updatedFoods);
-    realtimeService.broadcast('order_created', { order });
 
     return res.status(201).json({ order });
   } catch (error) {
@@ -146,15 +157,19 @@ async function getOrderById(req, res, next) {
       return res.status(403).json({ message: 'You do not have access to this order.' });
     }
 
-    const [payments, reviews] = await Promise.all([
+    const [payments, reviews, riderReview, rider] = await Promise.all([
       paymentRepository.findByOrderId(order._id),
       reviewRepository.findByOrderId(order._id),
+      reviewRepository.findRiderReviewByOrderId(order._id),
+      order.riderId ? userRepository.findById(order.riderId) : Promise.resolve(null),
     ]);
 
     return res.json({
       order,
       payments,
       reviewedFoodIds: reviews.map((r) => r.foodId),
+      riderReview,
+      rider,
     });
   } catch (error) {
     return next(error);

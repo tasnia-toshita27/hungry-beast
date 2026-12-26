@@ -9,6 +9,7 @@ const DEMO_PASSWORD_HASH = bcrypt.hashSync('password123', 10);
 const now = new Date();
 const daysAgo = (d) => new Date(now.getTime() - d * 24 * 60 * 60 * 1000).toISOString();
 const hoursAgo = (h) => new Date(now.getTime() - h * 60 * 60 * 1000).toISOString();
+const hoursFromNow = (h) => new Date(now.getTime() + h * 60 * 60 * 1000).toISOString();
 const daysFromNow = (d) => new Date(now.getTime() + d * 24 * 60 * 60 * 1000).toISOString();
 
 const users = [
@@ -49,8 +50,30 @@ const users = [
     passwordHash: DEMO_PASSWORD_HASH,
     role: 'rider',
     phone: '+880 1711-000104',
+    isAvailable: true,
+    zone: 'Dhanmondi & Banani',
+    vehicleType: 'Motorbike',
+    distanceKm: 1.2,
+    ratingAvg: 0,
+    ratingCount: 0,
     createdAt: daysAgo(30),
     updatedAt: daysAgo(30),
+  },
+  {
+    _id: '65f1a0000000000000000005',
+    name: 'Kamrul Hasan',
+    email: 'rider2@demo.com',
+    passwordHash: DEMO_PASSWORD_HASH,
+    role: 'rider',
+    phone: '+880 1711-000105',
+    isAvailable: true,
+    zone: 'Gulshan & Banani',
+    vehicleType: 'E-Bike',
+    distanceKm: 1.8,
+    ratingAvg: 0,
+    ratingCount: 0,
+    createdAt: daysAgo(25),
+    updatedAt: daysAgo(25),
   },
 ];
 
@@ -376,8 +399,10 @@ const offers = [
     discountValue: 10,
     maxDiscount: 150,
     minOrderAmount: 200,
+    durationValue: 30,
+    durationUnit: 'days',
     isActive: true,
-    expiresAt: daysFromNow(90),
+    expiresAt: daysFromNow(30),
     createdAt: daysAgo(20),
     updatedAt: daysAgo(20),
   },
@@ -390,8 +415,10 @@ const offers = [
     discountValue: 50,
     maxDiscount: 50,
     minOrderAmount: 300,
+    durationValue: 4,
+    durationUnit: 'hours',
     isActive: true,
-    expiresAt: daysFromNow(60),
+    expiresAt: hoursFromNow(4),
     createdAt: daysAgo(15),
     updatedAt: daysAgo(15),
   },
@@ -404,8 +431,10 @@ const offers = [
     discountValue: 15,
     maxDiscount: 250,
     minOrderAmount: 700,
+    durationValue: 3,
+    durationUnit: 'days',
     isActive: true,
-    expiresAt: daysFromNow(45),
+    expiresAt: daysFromNow(3),
     createdAt: daysAgo(10),
     updatedAt: daysAgo(10),
   },
@@ -419,6 +448,7 @@ const orders = [
     items: [
       {
         foodId: '65f1c0000000000000000001',
+        restaurantId: '65f1b0000000000000000001',
         name: 'Classic Smash Cheeseburger',
         restaurantName: 'Hearth & Bun',
         price: 360,
@@ -427,6 +457,7 @@ const orders = [
       },
       {
         foodId: '65f1c0000000000000000014',
+        restaurantId: '65f1b0000000000000000004',
         name: 'Fresh Mint & Lime Cooler',
         restaurantName: 'Atelier Sweet & Brew',
         price: 140,
@@ -449,12 +480,18 @@ const orders = [
     status: 'delivered',
     paymentStatus: 'paid',
     paymentMethod: 'demo_card',
+    riderId: '65f1a0000000000000000004',
+    riderName: 'Rafiq Islam',
+    riderPhone: '+880 1711-000104',
+    riderAssignedAt: hoursAgo(27.4),
+    handedOverAt: hoursAgo(27.1),
+    deliveredAt: hoursAgo(26.7),
     statusHistory: [
-      { status: 'pending', timestamp: hoursAgo(28), note: 'Order placed by customer.' },
-      { status: 'confirmed', timestamp: hoursAgo(27.8), note: 'Restaurant confirmed the order.' },
+      { status: 'pending', timestamp: hoursAgo(28), note: 'Order placed and paid by customer.' },
+      { status: 'confirmed', timestamp: hoursAgo(27.8), note: 'Restaurant accepted the order.' },
       { status: 'preparing', timestamp: hoursAgo(27.5), note: 'Kitchen started preparing your food.' },
-      { status: 'out_for_delivery', timestamp: hoursAgo(27.1), note: 'Rider picked up the order.' },
-      { status: 'delivered', timestamp: hoursAgo(26.7), note: 'Order delivered to customer.' },
+      { status: 'out_for_delivery', timestamp: hoursAgo(27.1), note: 'Food handed over to rider Rafiq Islam and left for delivery.' },
+      { status: 'delivered', timestamp: hoursAgo(26.7), note: 'Order delivered to customer by Rafiq Islam.' },
     ],
     createdAt: hoursAgo(28),
     updatedAt: hoursAgo(26.7),
@@ -557,6 +594,31 @@ const reviews = [
   },
 ];
 
+const riderReviews = [
+  {
+    _id: '65f210000000000000000001',
+    riderId: '65f1a0000000000000000004',
+    orderId: '65f1e0000000000000000090',
+    customerId: '65f1a0000000000000000099',
+    customerName: 'Farhan Ahmed',
+    rating: 5,
+    comment: 'Super polite and delivered the food piping hot right on time.',
+    createdAt: daysAgo(2),
+    updatedAt: daysAgo(2),
+  },
+  {
+    _id: '65f210000000000000000002',
+    riderId: '65f1a0000000000000000005',
+    orderId: '65f1e0000000000000000091',
+    customerId: '65f1a0000000000000000098',
+    customerName: 'Sadia Noor',
+    rating: 5,
+    comment: 'Careful handling and smooth delivery!',
+    createdAt: daysAgo(1),
+    updatedAt: daysAgo(1),
+  },
+];
+
 function recalculateFoodRating(foodId) {
   const food = foods.find((item) => item._id === foodId);
   if (!food) return null;
@@ -572,8 +634,24 @@ function recalculateFoodRating(foodId) {
   return food;
 }
 
-// Initialize food ratings from seeded reviews
+function recalculateRiderRating(riderId) {
+  const rider = users.find((u) => u._id === riderId && u.role === 'rider');
+  if (!rider) return null;
+  const items = riderReviews.filter((r) => r.riderId === riderId);
+  rider.ratingCount = items.length;
+  if (items.length === 0) {
+    rider.ratingAvg = 0;
+  } else {
+    const sum = items.reduce((acc, r) => acc + r.rating, 0);
+    rider.ratingAvg = Number((sum / items.length).toFixed(1));
+  }
+  rider.updatedAt = new Date().toISOString();
+  return rider;
+}
+
+// Initialize food and rider ratings from seeded reviews
 foods.forEach((food) => recalculateFoodRating(food._id));
+users.filter((u) => u.role === 'rider').forEach((r) => recalculateRiderRating(r._id));
 
 let orderSequence = 1002;
 function nextOrderNumber() {
@@ -590,9 +668,11 @@ const mockDb = {
   orders,
   payments,
   reviews,
+  riderReviews,
   generateObjectId,
   nextOrderNumber,
   recalculateFoodRating,
+  recalculateRiderRating,
 };
 
 module.exports = mockDb;

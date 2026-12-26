@@ -20,7 +20,65 @@
 .promoHint {
   font-size: 0.8rem;
   color: var(--text-muted);
-  margin: 0 0 16px;
+  margin: 0 0 10px;
+}
+
+.offerList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.offerItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.offerItemUrgent {
+  background: var(--accent-soft);
+  border-color: #ebc2b4;
+  border-left: 3px solid var(--accent);
+}
+
+.offerCodeRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.offerCode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.offerUrgentPill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.offerMeta {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.offerTimerUrgent {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .itemSummaryList {

@@ -6,5 +6,6 @@ const router = express.Router();
 
 router.get('/', reviewController.listReviews);
 router.post('/', protect, allowRoles('customer'), reviewController.createReview);
+router.post('/rider', protect, allowRoles('customer'), reviewController.createRiderReview);
 
 module.exports = router;
