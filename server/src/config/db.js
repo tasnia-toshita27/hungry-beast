@@ -1,28 +1,45 @@
+const dns = require('dns');
+const mongoose = require('mongoose');
 const env = require('./env');
 
-/**
- * Database connection bootstrap.
- * Phase 1 uses the in-memory mockDb (DB_MODE=memory).
- * In Phase 2, install `mongoose`, set MONGODB_URI in .env, and swap the
- * repository layer implementations to use Mongoose models without changing
- * controllers or routes.
- */
-async function connectDB() {
+// Prevent Windows local DNS resolvers from rejecting MongoDB Atlas SRV lookups
+try {
+  dns.setServers(['8.8.8.8', '1.1.1.1']);
+} catch {
+  // ignore if environment restricts dns.setServers
+}
+
+let usingMongo = false;
+
+function isMongoConnected() {
+  return usingMongo && mongoose.connection.readyState === 1;
+}
+
+async function connectDB({ strict = false } = {}) {
   if (env.dbMode !== 'mongodb' || !env.mongodbUri) {
-    console.log('[DB] Running in Phase 1 in-memory mode (mockDb).');
+    usingMongo = false;
+    console.log('[DB] Running in in-memory mode (mockDb).');
     return { mode: 'memory', connected: true };
   }
 
   try {
-    // Phase 2 drop-in:
-    // const mongoose = require('mongoose');
-    // await mongoose.connect(env.mongodbUri);
-    console.log(`[DB] MongoDB URI configured (${env.mongodbUri}).`);
+    await mongoose.connect(env.mongodbUri, {
+      serverSelectionTimeoutMS: 8000,
+    });
+    usingMongo = true;
+    console.log(`[DB] Connected to MongoDB Atlas (${mongoose.connection.name}).`);
     return { mode: 'mongodb', connected: true };
   } catch (error) {
-    console.error('[DB] Failed to connect to MongoDB:', error.message);
-    process.exit(1);
+    usingMongo = false;
+    console.error('[DB] Failed to connect to MongoDB Atlas:', error.message);
+    if (strict) {
+      throw error;
+    }
+    console.warn(
+      '[DB] Falling back to in-memory mockDb. Whitelist your IP (or 0.0.0.0/0) in MongoDB Atlas Network Access and restart to use Atlas.'
+    );
+    return { mode: 'memory', connected: false, error: error.message };
   }
 }
 
-module.exports = { connectDB };
+module.exports = { connectDB, isMongoConnected };

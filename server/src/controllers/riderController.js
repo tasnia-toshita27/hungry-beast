@@ -18,8 +18,11 @@ async function enrichOrdersWithPickup(orders) {
       if (!seen.has(key)) {
         seen.add(key);
         pickups.push({
+          restaurantId: rest ? rest._id : item.restaurantId || '',
           name: rest ? rest.name : item.restaurantName,
           address: rest ? rest.address : 'Partner Kitchen, Dhaka',
+          lat: rest?.lat ?? 23.7937,
+          lng: rest?.lng ?? 90.4066,
         });
       }
     }

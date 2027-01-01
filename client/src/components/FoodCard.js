@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { Check, Clock, Plus, Star } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { formatCurrency } from '@/lib/format';
 import styles from './FoodCard.module.css';
@@ -39,13 +40,28 @@ export default function FoodCard({ food }) {
         ) : stock !== null ? (
           <span className={styles.inStockBadge}>{stock} in stock</span>
         ) : null}
+
+        {food.prepTimeMinutes && (
+          <span className={styles.prepBadge}>
+            <Clock size={11} /> {food.prepTimeMinutes}m
+          </span>
+        )}
       </Link>
 
       <div className={styles.body}>
         <div className={styles.meta}>
           <span>{food.restaurantName}</span>
           <span className={styles.rating}>
-            {food.ratingCount > 0 ? `★ ${food.ratingAvg} (${food.ratingCount})` : 'New'}
+            {food.ratingCount > 0 ? (
+              <>
+                <Star size={12} fill="var(--accent)" color="var(--accent)" />
+                <span>
+                  {food.ratingAvg} ({food.ratingCount})
+                </span>
+              </>
+            ) : (
+              'New'
+            )}
           </span>
         </div>
 
@@ -65,13 +81,19 @@ export default function FoodCard({ food }) {
               isOutOfStock ? 'btn-secondary' : added || maxReached ? 'btn-secondary' : 'btn-primary'
             }`}
           >
-            {isOutOfStock
-              ? 'Stock Out'
-              : maxReached
-                ? 'Max in Cart'
-                : added
-                  ? 'Added'
-                  : 'Add to Cart'}
+            {isOutOfStock ? (
+              'Stock Out'
+            ) : maxReached ? (
+              'Max in Cart'
+            ) : added ? (
+              <>
+                <Check size={14} /> Added
+              </>
+            ) : (
+              <>
+                <Plus size={14} /> Add
+              </>
+            )}
           </button>
         </div>
       </div>

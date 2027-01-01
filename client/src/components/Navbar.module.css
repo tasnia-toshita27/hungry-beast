@@ -2,8 +2,8 @@
   position: sticky;
   top: 0;
   z-index: 50;
-  background-color: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(8px);
+  background-color: rgba(250, 249, 247, 0.88);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
 
@@ -11,7 +11,7 @@
   max-width: var(--max-width);
   margin: 0 auto;
   padding: 0 24px;
-  height: 64px;
+  height: 68px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -19,73 +19,86 @@
 }
 
 .brand {
-  font-size: 1.05rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: 1.06rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
 }
 
-.brandDot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
+.brandMark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   background-color: var(--accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .nav {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 6px;
 }
 
 .link {
-  font-size: 0.92rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 0.89rem;
   color: var(--text-muted);
-  transition: color var(--transition);
+  transition: color var(--transition), background-color var(--transition);
 }
 
-.link:hover,
+.link:hover {
+  color: var(--text);
+  background-color: var(--surface-subtle);
+}
+
 .active {
   color: var(--text);
-}
-
-.active {
-  font-weight: 500;
+  font-weight: 600;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .cartLink {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 7px;
+  padding: 7px 13px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 500;
   background: var(--surface);
-  transition: border-color var(--transition), background-color var(--transition);
+  transition: border-color var(--transition), transform var(--transition);
 }
 
 .cartLink:hover {
   border-color: var(--text);
+  transform: translateY(-1px);
 }
 
 .cartCount {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
   border-radius: 999px;
   background: var(--accent);
   color: #ffffff;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -93,22 +106,22 @@
 }
 
 .userChip {
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--text-muted);
-  max-width: 150px;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .inner {
     padding: 0 16px;
-    gap: 12px;
+    gap: 10px;
   }
 
-  .nav {
-    gap: 12px;
+  .link span {
+    display: none;
   }
 
   .userChip {

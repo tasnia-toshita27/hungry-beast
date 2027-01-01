@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { ArrowLeft, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import { useCart } from '@/context/CartContext';
@@ -89,8 +90,8 @@ export default function FoodDetailPage() {
 
   return (
     <div>
-      <Link href="/menu" className={styles.backLink}>
-        ← Back to Menu
+      <Link href="/menu" className={styles.backLink} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+        <ArrowLeft size={15} /> Back to Menu
       </Link>
 
       <div className={styles.topGrid}>
@@ -118,10 +119,17 @@ export default function FoodDetailPage() {
                   ? `In Stock (${stock} left)`
                   : 'Available'}
             </span>
-            <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-              {food.ratingCount > 0
-                ? `★ ${food.ratingAvg} (${food.ratingCount} ${food.ratingCount === 1 ? 'review' : 'reviews'})`
-                : 'No ratings yet'}
+            <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              {food.ratingCount > 0 ? (
+                <>
+                  <Star size={14} fill="var(--accent)" color="var(--accent)" />
+                  <span>
+                    {food.ratingAvg} ({food.ratingCount} {food.ratingCount === 1 ? 'review' : 'reviews'})
+                  </span>
+                </>
+              ) : (
+                'No ratings yet'
+              )}
             </span>
           </div>
 
@@ -136,7 +144,7 @@ export default function FoodDetailPage() {
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 aria-label="Decrease quantity"
               >
-                −
+                <Minus size={14} />
               </button>
               <span className={styles.qtyVal}>{isOutOfStock ? 0 : quantity}</span>
               <button
@@ -148,7 +156,7 @@ export default function FoodDetailPage() {
                 }
                 aria-label="Increase quantity"
               >
-                +
+                <Plus size={14} />
               </button>
             </div>
 
@@ -158,6 +166,7 @@ export default function FoodDetailPage() {
               disabled={isOutOfStock}
               className="btn btn-primary"
             >
+              <ShoppingBag size={15} />
               {isOutOfStock
                 ? 'Stock Out'
                 : addedFeedback
@@ -191,9 +200,15 @@ export default function FoodDetailPage() {
                   <span className={styles.reviewerName}>{review.customerName}</span>
                   <span className={styles.reviewDate}>{formatDateTime(review.createdAt)}</span>
                 </div>
-                <div className={styles.stars} aria-label={`${review.rating} out of 5 stars`}>
-                  {'★'.repeat(review.rating)}
-                  {'☆'.repeat(5 - review.rating)}
+                <div className={styles.stars} style={{ display: 'inline-flex', gap: '2px' }} aria-label={`${review.rating} out of 5 stars`}>
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star
+                      key={s}
+                      size={14}
+                      fill={s <= review.rating ? 'var(--accent)' : 'none'}
+                      color={s <= review.rating ? 'var(--accent)' : 'var(--border-strong)'}
+                    />
+                  ))}
                 </div>
                 {review.comment && <p className={styles.reviewComment}>{review.comment}</p>}
               </article>

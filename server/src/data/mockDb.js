@@ -84,6 +84,8 @@ const restaurants = [
     name: 'Hearth & Bun',
     cuisine: 'Burgers & Grill',
     address: 'House 14, Road 11, Banani, Dhaka',
+    lat: 23.7937,
+    lng: 90.4066,
     isOpen: true,
     createdAt: daysAgo(28),
     updatedAt: daysAgo(28),
@@ -94,6 +96,8 @@ const restaurants = [
     name: 'Forno Bianco',
     cuisine: 'Artisan Pizza',
     address: 'Plot 22, Gulshan Avenue, Dhaka',
+    lat: 23.7925,
+    lng: 90.4152,
     isOpen: true,
     createdAt: daysAgo(26),
     updatedAt: daysAgo(26),
@@ -104,6 +108,8 @@ const restaurants = [
     name: 'Saffron Bowl Co.',
     cuisine: 'Rice & Bowls',
     address: 'Road 27, Dhanmondi, Dhaka',
+    lat: 23.7511,
+    lng: 90.3736,
     isOpen: true,
     createdAt: daysAgo(25),
     updatedAt: daysAgo(25),
@@ -114,6 +120,8 @@ const restaurants = [
     name: 'Atelier Sweet & Brew',
     cuisine: 'Desserts & Drinks',
     address: 'Block C, Uttara Sector 7, Dhaka',
+    lat: 23.8685,
+    lng: 90.3995,
     isOpen: true,
     createdAt: daysAgo(20),
     updatedAt: daysAgo(20),
@@ -471,6 +479,8 @@ const orders = [
       street: 'Apartment 4B, Road 7, Dhanmondi',
       city: 'Dhaka',
       notes: 'Ring the bell at the main gate.',
+      lat: 23.7465,
+      lng: 90.376,
     },
     promoCode: 'FLAT50',
     subtotal: 500,
@@ -660,6 +670,8 @@ function nextOrderNumber() {
   return num;
 }
 
+const reports = [];
+
 const mockDb = {
   users,
   restaurants,
@@ -669,6 +681,7 @@ const mockDb = {
   payments,
   reviews,
   riderReviews,
+  reports,
   generateObjectId,
   nextOrderNumber,
   recalculateFoodRating,

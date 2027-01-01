@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ExternalLink, Flag, MapPin, Navigation, Power, RefreshCw, Star } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import { useAuth } from '@/context/AuthContext';
+import { buildGoogleMapsDirectionsUrl, calculateDistanceKm } from '@/lib/geo';
 import { formatCurrency, formatDateTime, formatOrderStatus } from '@/lib/format';
+import LeafletMap from '@/components/LeafletMap';
+import ReportIssueModal from '@/components/ReportIssueModal';
 import styles from './rider.module.css';
 
 export default function RiderDashboardPage() {
@@ -24,6 +28,8 @@ export default function RiderDashboardPage() {
   const [togglingOnline, setTogglingOnline] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [expandedMapOrderId, setExpandedMapOrderId] = useState(null);
+  const [reportTarget, setReportTarget] = useState(null);
 
   async function loadDashboard() {
     setLoading(true);
@@ -217,8 +223,15 @@ export default function RiderDashboardPage() {
 
           <div className={styles.statCard}>
             <div className={styles.statLabel}>Customer Rating</div>
-            <div className={styles.statValue}>
-              {stats.ratingCount > 0 ? `★ ${stats.ratingAvg}` : 'New'}
+            <div className={styles.statValue} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              {stats.ratingCount > 0 ? (
+                <>
+                  <Star size={20} fill="var(--accent)" color="var(--accent)" />
+                  <span>{stats.ratingAvg}</span>
+                </>
+              ) : (
+                'New'
+              )}
             </div>
             <div className={styles.statSub}>
               {stats.ratingCount} {stats.ratingCount === 1 ? 'rating' : 'ratings'} received
@@ -411,6 +424,123 @@ export default function RiderDashboardPage() {
                     <div className={styles.itemsLine}>
                       Items: {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
                     </div>
+
+                    <div
+                      style={{
+                        marginTop: '12px',
+                        paddingTop: '12px',
+                        borderTop: '1px solid var(--border)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        {order.deliveryAddress?.lat && order.deliveryAddress?.lng && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedMapOrderId((curr) =>
+                                  curr === order._id ? null : order._id
+                                )
+                              }
+                              className="btn btn-secondary btn-sm"
+                            >
+                              <MapPin size={13} />{' '}
+                              {expandedMapOrderId === order._id ? 'Hide Route Map' : 'View Route Map'}
+                            </button>
+                            <a
+                              href={buildGoogleMapsDirectionsUrl(
+                                order.pickupLocations?.[0],
+                                order.deliveryAddress
+                              )}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn btn-secondary btn-sm"
+                            >
+                              <Navigation size={13} /> Navigate <ExternalLink size={12} />
+                            </a>
+                          </>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReportTarget({
+                            orderId: order._id,
+                            orderNumber: order.orderNumber,
+                            targetType: 'customer',
+                            targetId: order.customerId,
+                            targetName: order.deliveryAddress.fullName,
+                          })
+                        }
+                        className="btn btn-danger btn-sm"
+                      >
+                        <Flag size={13} /> Report Customer
+                      </button>
+                    </div>
+
+                    {expandedMapOrderId === order._id &&
+                      order.deliveryAddress?.lat &&
+                      order.deliveryAddress?.lng && (
+                        <div style={{ marginTop: '12px' }}>
+                          {order.pickupLocations?.[0]?.lat && (
+                            <div
+                              style={{
+                                fontSize: '0.8rem',
+                                color: 'var(--text-muted)',
+                                marginBottom: '6px',
+                              }}
+                            >
+                              Route distance:{' '}
+                              <strong>
+                                {calculateDistanceKm(
+                                  order.pickupLocations[0].lat,
+                                  order.pickupLocations[0].lng,
+                                  order.deliveryAddress.lat,
+                                  order.deliveryAddress.lng
+                                )}{' '}
+                                km
+                              </strong>
+                            </div>
+                          )}
+                          <LeafletMap
+                            height={220}
+                            markers={[
+                              ...(order.pickupLocations || [])
+                                .filter((p) => p.lat && p.lng)
+                                .map((p) => ({
+                                  id: `pickup-${p.name}`,
+                                  lat: p.lat,
+                                  lng: p.lng,
+                                  badge: 'P',
+                                  color: '#121212',
+                                  popup: `Pickup: ${p.name}`,
+                                })),
+                              {
+                                id: `drop-${order._id}`,
+                                lat: order.deliveryAddress.lat,
+                                lng: order.deliveryAddress.lng,
+                                badge: 'D',
+                                color: '#d95d39',
+                                popup: `Customer: ${order.deliveryAddress.fullName}`,
+                              },
+                            ]}
+                            routePoints={
+                              order.pickupLocations?.[0]?.lat
+                                ? [
+                                    [order.pickupLocations[0].lat, order.pickupLocations[0].lng],
+                                    [order.deliveryAddress.lat, order.deliveryAddress.lng],
+                                  ]
+                                : null
+                            }
+                          />
+                        </div>
+                      )}
                   </article>
                 );
               })}
@@ -447,9 +577,15 @@ export default function RiderDashboardPage() {
                     <strong>{rev.customerName}</strong>
                     <span className={styles.taskMeta}>{formatDateTime(rev.createdAt)}</span>
                   </div>
-                  <div className={styles.stars} aria-label={`${rev.rating} out of 5 stars`}>
-                    {'★'.repeat(rev.rating)}
-                    {'☆'.repeat(5 - rev.rating)}
+                  <div className={styles.stars} style={{ display: 'inline-flex', gap: '2px' }} aria-label={`${rev.rating} out of 5 stars`}>
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star
+                        key={s}
+                        size={14}
+                        fill={s <= rev.rating ? 'var(--accent)' : 'none'}
+                        color={s <= rev.rating ? 'var(--accent)' : 'var(--border-strong)'}
+                      />
+                    ))}
                   </div>
                   {rev.comment && (
                     <p style={{ margin: '6px 0 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
@@ -494,7 +630,24 @@ export default function RiderDashboardPage() {
                         {formatDateTime(order.deliveredAt || order.updatedAt)}
                       </div>
                     </div>
-                    <strong>{formatCurrency(order.deliveryFee)}</strong>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <strong>{formatCurrency(order.deliveryFee)}</strong>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReportTarget({
+                            orderId: order._id,
+                            orderNumber: order.orderNumber,
+                            targetType: 'customer',
+                            targetId: order.customerId,
+                            targetName: order.deliveryAddress.fullName,
+                          })
+                        }
+                        className="btn btn-danger btn-sm"
+                      >
+                        <Flag size={13} /> Report Customer
+                      </button>
+                    </div>
                   </div>
                 </article>
               ))}
@@ -502,6 +655,17 @@ export default function RiderDashboardPage() {
           )}
         </section>
       )}
+
+      <ReportIssueModal
+        open={Boolean(reportTarget)}
+        onClose={() => setReportTarget(null)}
+        orderId={reportTarget?.orderId}
+        orderNumber={reportTarget?.orderNumber}
+        targetType={reportTarget?.targetType}
+        targetId={reportTarget?.targetId}
+        targetName={reportTarget?.targetName}
+        onSubmitted={(msg) => flashNotice(msg)}
+      />
     </div>
   );
 }

@@ -71,13 +71,22 @@ export function AuthProvider({ children }) {
     return res.user;
   }
 
-  async function register({ name, email, password, phone }) {
-    const res = await api.post('/auth/register', { name, email, password, phone });
+  async function register(payload) {
+    const res = await api.post('/auth/register', payload);
     setStoredToken(res.token);
     window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(res.user));
     setToken(res.token);
     setUser(res.user);
     return res.user;
+  }
+
+  async function updateProfile(payload) {
+    const res = await api.patch('/auth/profile', payload);
+    if (res.user) {
+      window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(res.user));
+      setUser(res.user);
+    }
+    return res;
   }
 
   function logout() {
@@ -98,6 +107,7 @@ export function AuthProvider({ children }) {
         isAuthenticated: Boolean(user && token),
         login,
         register,
+        updateProfile,
         logout,
       }}
     >

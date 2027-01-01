@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { ArrowLeft, ArrowRight, CheckCircle2, Flag, MapPin, Star } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import { useAuth } from '@/context/AuthContext';
+import ReportIssueModal from '@/components/ReportIssueModal';
 import {
   formatCurrency,
   formatDateTime,
@@ -45,6 +47,8 @@ export default function OrderTrackingPage() {
   const [riderComment, setRiderComment] = useState('');
   const [submittingRiderReview, setSubmittingRiderReview] = useState(false);
   const [riderReviewFeedback, setRiderReviewFeedback] = useState(null);
+  const [reportModal, setReportModal] = useState(null);
+  const [reportNotice, setReportNotice] = useState('');
 
   async function loadOrder() {
     if (!orderId) return;
@@ -211,8 +215,8 @@ export default function OrderTrackingPage() {
 
   return (
     <div>
-      <Link href="/orders" className={styles.backLink}>
-        ← Back to Orders
+      <Link href="/orders" className={styles.backLink} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+        <ArrowLeft size={15} /> Back to Orders
       </Link>
 
       <div className={styles.headerRow}>
@@ -239,6 +243,7 @@ export default function OrderTrackingPage() {
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
+      {reportNotice && <div className="alert alert-success">{reportNotice}</div>}
 
       <div className={styles.grid}>
         <section className="card">
@@ -359,6 +364,21 @@ export default function OrderTrackingPage() {
                 Note: {order.deliveryAddress.notes}
               </p>
             )}
+            {order.deliveryAddress.lat && order.deliveryAddress.lng && (
+              <p
+                style={{
+                  margin: '0 0 12px',
+                  fontSize: '0.8rem',
+                  color: 'var(--success)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <MapPin size={13} /> GPS Pin shared ({Number(order.deliveryAddress.lat).toFixed(4)},{' '}
+                {Number(order.deliveryAddress.lng).toFixed(4)})
+              </p>
+            )}
             <div style={{ borderTop: '1px solid var(--border)', paddingTop: '12px', fontSize: '0.86rem' }}>
               <div>
                 Method: <strong>{formatPaymentMethod(order.paymentMethod)}</strong>
@@ -370,8 +390,60 @@ export default function OrderTrackingPage() {
               )}
             </div>
           </div>
+
+          <div className="card">
+            <h2 style={{ margin: '0 0 8px', fontSize: '1.02rem', fontWeight: 600 }}>
+              Need Help or Report an Issue?
+            </h2>
+            <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+              Report a problem with the restaurant or delivery rider directly to Admin moderation.
+            </p>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {order.items[0] && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReportModal({
+                      targetType: 'restaurant',
+                      targetId: order.items[0].restaurantId || '',
+                      targetName: order.items[0].restaurantName,
+                    })
+                  }
+                  className="btn btn-danger btn-sm"
+                >
+                  <Flag size={13} /> Report Restaurant
+                </button>
+              )}
+              {order.riderId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReportModal({
+                      targetType: 'rider',
+                      targetId: order.riderId,
+                      targetName: order.riderName,
+                    })
+                  }
+                  className="btn btn-danger btn-sm"
+                >
+                  <Flag size={13} /> Report Rider
+                </button>
+              )}
+            </div>
+          </div>
         </aside>
       </div>
+
+      <ReportIssueModal
+        open={Boolean(reportModal)}
+        onClose={() => setReportModal(null)}
+        orderId={order._id}
+        orderNumber={order.orderNumber}
+        targetType={reportModal?.targetType}
+        targetId={reportModal?.targetId}
+        targetName={reportModal?.targetName}
+        onSubmitted={(msg) => setReportNotice(msg)}
+      />
 
       {isDelivered && order.riderId && (
         <section className={styles.reviewSection}>
@@ -401,8 +473,8 @@ export default function OrderTrackingPage() {
             )}
 
             {riderReview ? (
-              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--success)' }}>
-                ✓ You rated {order.riderName} {riderReview.rating}/5 stars
+              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <CheckCircle2 size={15} /> You rated {order.riderName} {riderReview.rating}/5 stars
                 {riderReview.comment ? ` — "${riderReview.comment}"` : ''}.
               </p>
             ) : (
@@ -416,9 +488,14 @@ export default function OrderTrackingPage() {
                       className={`${styles.starBtn} ${
                         riderRating >= star ? styles.starActive : ''
                       }`}
+                      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                       aria-label={`${star} star${star > 1 ? 's' : ''}`}
                     >
-                      ★
+                      <Star
+                        size={16}
+                        fill={riderRating >= star ? 'var(--accent)' : 'none'}
+                        color={riderRating >= star ? 'var(--accent)' : 'var(--text-muted)'}
+                      />
                     </button>
                   ))}
                 </div>
@@ -481,7 +558,7 @@ export default function OrderTrackingPage() {
                     </div>
                   </div>
                   <Link href={`/foods/${item.foodId}`} className="text-link">
-                    View dish page →
+                    <span>View dish page</span> <ArrowRight size={14} />
                   </Link>
                 </div>
 
@@ -496,8 +573,8 @@ export default function OrderTrackingPage() {
                 )}
 
                 {alreadyReviewed ? (
-                  <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--success)' }}>
-                    ✓ You have reviewed this dish.
+                  <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <CheckCircle2 size={15} /> You have reviewed this dish.
                   </p>
                 ) : (
                   <form onSubmit={(e) => handleSubmitReview(e, item.foodId)}>
@@ -510,9 +587,14 @@ export default function OrderTrackingPage() {
                           className={`${styles.starBtn} ${
                             draft.rating >= star ? styles.starActive : ''
                           }`}
+                          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                           aria-label={`${star} star${star > 1 ? 's' : ''}`}
                         >
-                          ★
+                          <Star
+                            size={16}
+                            fill={draft.rating >= star ? 'var(--accent)' : 'none'}
+                            color={draft.rating >= star ? 'var(--accent)' : 'var(--text-muted)'}
+                          />
                         </button>
                       ))}
                     </div>

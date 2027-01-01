@@ -3,11 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { LocateFixed, MapPin } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { reverseGeocode } from '@/lib/geo';
 import { formatCurrency, formatPromoExpiry, isPromoEndingSoon } from '@/lib/format';
+import LeafletMap from '@/components/LeafletMap';
 import styles from './checkout.module.css';
 
 const DELIVERY_FEE = 45;
@@ -22,6 +25,10 @@ export default function CheckoutPage() {
   const [street, setStreet] = useState('');
   const [city, setCity] = useState('Dhaka');
   const [notes, setNotes] = useState('');
+  const [pinnedLocation, setPinnedLocation] = useState(null);
+  const [showGeoAsk, setShowGeoAsk] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [geoMessage, setGeoMessage] = useState('');
 
   const [promoInput, setPromoInput] = useState('');
   const [appliedPromo, setAppliedPromo] = useState(null);
@@ -37,6 +44,8 @@ export default function CheckoutPage() {
     if (user) {
       setFullName((prev) => prev || user.name || '');
       setPhone((prev) => prev || user.phone || '');
+      setStreet((prev) => prev || user.defaultAddress || '');
+      if (user.city) setCity((prev) => (prev === 'Dhaka' ? user.city : prev));
     }
   }, [user]);
 
@@ -147,6 +156,45 @@ export default function CheckoutPage() {
     setPromoFeedback({ type: '', text: '' });
   }
 
+  async function handlePinSelected(coords) {
+    setPinnedLocation(coords);
+    setGeoMessage(`Pinned location: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`);
+    const geo = await reverseGeocode(coords.lat, coords.lng);
+    if (geo) {
+      if (geo.street) setStreet(geo.street);
+      if (geo.city) setCity(geo.city);
+    }
+  }
+
+  function handleAllowCurrentLocation() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setError('Geolocation is not supported by your browser.');
+      return;
+    }
+    setLocating(true);
+    setError('');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const coords = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        };
+        setShowGeoAsk(false);
+        setLocating(false);
+        await handlePinSelected(coords);
+      },
+      (geoErr) => {
+        setError(
+          geoErr.code === 1
+            ? 'Location permission denied. You can still click directly on the map to place your delivery pin.'
+            : 'Unable to fetch GPS location. Click on the map to pin your address.'
+        );
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
   async function handlePlaceOrder(e) {
     e.preventDefault();
     setError('');
@@ -164,6 +212,8 @@ export default function CheckoutPage() {
           street,
           city,
           notes,
+          lat: pinnedLocation?.lat ?? null,
+          lng: pinnedLocation?.lng ?? null,
         },
         promoCode: appliedPromo ? appliedPromo.code : '',
       };
@@ -249,6 +299,68 @@ export default function CheckoutPage() {
             />
           </div>
 
+          <div className="field">
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <MapPin size={14} color="var(--accent)" />
+                Precise Delivery Location (for Rider &amp; Kitchen)
+              </label>
+              <button
+                type="button"
+                disabled={locating}
+                onClick={() => (pinnedLocation ? handleAllowCurrentLocation() : setShowGeoAsk(true))}
+                className="btn btn-secondary btn-sm"
+              >
+                <LocateFixed size={14} />
+                <span>{locating ? 'Locating...' : 'Use My Current Location'}</span>
+              </button>
+            </div>
+
+            {showGeoAsk && (
+              <div className="alert alert-info" style={{ marginTop: '8px', marginBottom: '8px' }}>
+                <div style={{ marginBottom: '8px' }}>
+                  <strong>Permission Required:</strong> Allow HungryBeast to access your browser GPS
+                  so your exact location is shared with your delivery rider and restaurant.
+                </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={handleAllowCurrentLocation}
+                    className="btn btn-primary btn-sm"
+                  >
+                    Allow Location
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowGeoAsk(false)}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <LeafletMap
+              height={230}
+              pickerMode={true}
+              pickedLocation={pinnedLocation}
+              onPickLocation={handlePinSelected}
+            />
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              {geoMessage ||
+                'Click anywhere on the map or drag the pin to share your exact drop-off spot.'}
+            </span>
+          </div>
+
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="notes">Delivery notes (optional)</label>
             <textarea
@@ -312,43 +424,73 @@ export default function CheckoutPage() {
 
             return (
               <div>
-                <p className={styles.promoHint}>Available offers (shortest time first):</p>
+                <p className={styles.promoHint}>
+                  {appliedPromo
+                    ? `1 promo code applied (${appliedPromo.code}). Deselect it to choose a different offer.`
+                    : 'Available offers (shortest time first — select 1 promo code):'}
+                </p>
                 <div className={styles.offerList}>
                   {rankedOffers.map((offer, idx) => {
                     const urgent = isPromoEndingSoon(offer.expiresAt, nowMs);
                     const highlight = urgent || idx === 0;
                     const isApplied = appliedPromo?.code === offer.code;
+                    const isLockedByAnother = Boolean(appliedPromo) && !isApplied;
                     const meetsMin = subtotal >= offer.minOrderAmount;
 
                     return (
                       <div
                         key={offer._id}
-                        className={`${styles.offerItem} ${highlight ? styles.offerItemUrgent : ''}`}
+                        aria-disabled={isLockedByAnother ? 'true' : undefined}
+                        className={`${styles.offerItem} ${
+                          isApplied
+                            ? styles.offerItemSelected
+                            : highlight
+                              ? styles.offerItemUrgent
+                              : ''
+                        } ${isLockedByAnother ? styles.offerItemLocked : ''}`}
                       >
                         <div>
                           <div className={styles.offerCodeRow}>
                             <span className={styles.offerCode}>{offer.code}</span>
-                            {urgent && <span className={styles.offerUrgentPill}>Ending Soon</span>}
+                            {isApplied ? (
+                              <span className="status-pill status-paid">Applied</span>
+                            ) : (
+                              urgent && <span className={styles.offerUrgentPill}>Ending Soon</span>
+                            )}
                             <span style={{ fontSize: '0.78rem', fontWeight: 500 }}>
                               {offer.title}
                             </span>
                           </div>
                           <div className={styles.offerMeta}>
-                            <span className={highlight ? styles.offerTimerUrgent : ''}>
+                            <span className={highlight && !isApplied ? styles.offerTimerUrgent : ''}>
                               {formatPromoExpiry(offer.expiresAt, nowMs)}
                             </span>
                             {' · '}Min {formatCurrency(offer.minOrderAmount)}
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={validatingPromo || isApplied || !meetsMin}
-                          onClick={() => handleApplyPromo(offer.code)}
-                          className="btn btn-secondary btn-sm"
-                        >
-                          {isApplied ? 'Applied' : meetsMin ? 'Apply' : `Min ৳${offer.minOrderAmount}`}
-                        </button>
+                        {isApplied ? (
+                          <button
+                            type="button"
+                            onClick={handleRemovePromo}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            Deselect
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={validatingPromo || isLockedByAnother || !meetsMin}
+                            onClick={() => handleApplyPromo(offer.code)}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            {isLockedByAnother
+                              ? 'Unavailable'
+                              : meetsMin
+                                ? 'Apply'
+                                : `Min ৳${offer.minOrderAmount}`}
+                          </button>
+                        )}
                       </div>
                     );
                   })}

@@ -111,6 +111,14 @@ async function createOrder(req, res, next) {
         street: deliveryAddress.street.trim(),
         city: deliveryAddress.city.trim(),
         notes: String(deliveryAddress.notes || '').trim(),
+        lat:
+          deliveryAddress.lat !== undefined && deliveryAddress.lat !== null && Number.isFinite(Number(deliveryAddress.lat))
+            ? Number(deliveryAddress.lat)
+            : null,
+        lng:
+          deliveryAddress.lng !== undefined && deliveryAddress.lng !== null && Number.isFinite(Number(deliveryAddress.lng))
+            ? Number(deliveryAddress.lng)
+            : null,
       },
       promoCode: appliedPromoCode,
       subtotal,

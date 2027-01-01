@@ -47,6 +47,18 @@
   border-left: 3px solid var(--accent);
 }
 
+.offerItemSelected {
+  background: var(--success-soft);
+  border-color: #9fd3bc;
+  border-left: 3px solid var(--success);
+}
+
+.offerItemLocked {
+  opacity: 0.52;
+  pointer-events: none;
+  user-select: none;
+}
+
 .offerCodeRow {
   display: flex;
   align-items: center;

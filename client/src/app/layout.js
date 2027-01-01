@@ -2,10 +2,13 @@ import './globals.css';
 import Providers from '@/components/Providers';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import MainContainer from '@/components/MainContainer';
+import AiAssistant from '@/components/AiAssistant';
 
 export const metadata = {
   title: 'HungryBeast — Online Food Delivery',
-  description: 'Minimalist full-stack online food delivery system (Phase 1 Customer Module).',
+  description:
+    'Modern minimalist full-stack online food delivery system with live tracking, SSLCommerz Sandbox, and role-scoped AI assistant.',
 };
 
 export default function RootLayout({ children }) {
@@ -15,8 +18,9 @@ export default function RootLayout({ children }) {
         <Providers>
           <div className="app-shell">
             <Navbar />
-            <main className="main-content">{children}</main>
+            <MainContainer>{children}</MainContainer>
             <Footer />
+            <AiAssistant />
           </div>
         </Providers>
       </body>

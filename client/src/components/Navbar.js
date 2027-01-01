@@ -2,6 +2,18 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import {
+  ClipboardList,
+  Flame,
+  Home,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  MapPin,
+  ShoppingBag,
+  User,
+  UtensilsCrossed,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { getRoleHomeRoute } from '@/lib/format';
@@ -24,26 +36,38 @@ export default function Navbar() {
     <header className={styles.header}>
       <div className={styles.inner}>
         <Link href="/" className={styles.brand}>
-          <span className={styles.brandDot} aria-hidden="true" />
+          <span className={styles.brandMark} aria-hidden="true">
+            <Flame size={16} />
+          </span>
           HungryBeast
         </Link>
 
         <nav className={styles.nav} aria-label="Main navigation">
           <Link href="/" className={`${styles.link} ${pathname === '/' ? styles.active : ''}`}>
-            Home
+            <Home size={15} />
+            <span>Home</span>
           </Link>
           <Link
             href="/menu"
             className={`${styles.link} ${pathname.startsWith('/menu') || pathname.startsWith('/foods') ? styles.active : ''}`}
           >
-            Menu
+            <UtensilsCrossed size={15} />
+            <span>Menu</span>
+          </Link>
+          <Link
+            href="/map"
+            className={`${styles.link} ${pathname.startsWith('/map') ? styles.active : ''}`}
+          >
+            <MapPin size={15} />
+            <span>Map</span>
           </Link>
           {isAuthenticated && isCustomer && (
             <Link
               href="/orders"
               className={`${styles.link} ${pathname.startsWith('/orders') ? styles.active : ''}`}
             >
-              Orders
+              <ClipboardList size={15} />
+              <span>Orders</span>
             </Link>
           )}
           {isAuthenticated && !isCustomer && (
@@ -51,7 +75,8 @@ export default function Navbar() {
               href={getRoleHomeRoute(user.role)}
               className={`${styles.link} ${pathname === getRoleHomeRoute(user.role) ? styles.active : ''}`}
             >
-              Dashboard
+              <LayoutDashboard size={15} />
+              <span>Dashboard</span>
             </Link>
           )}
         </nav>
@@ -59,23 +84,31 @@ export default function Navbar() {
         <div className={styles.actions}>
           {isCustomer && (
             <Link href="/cart" className={styles.cartLink}>
-              Cart
+              <ShoppingBag size={15} />
+              <span>Cart</span>
               {itemCount > 0 && <span className={styles.cartCount}>{itemCount}</span>}
             </Link>
           )}
 
           {isAuthenticated ? (
             <>
-              <span className={styles.userChip} title={user.email}>
-                {user.name}
-              </span>
+              <Link
+                href="/profile"
+                className={`${styles.link} ${pathname === '/profile' ? styles.active : ''}`}
+                title={`Manage profile (${user.email})`}
+              >
+                <User size={15} />
+                <span className={styles.userChip}>{user.name}</span>
+              </Link>
               <button type="button" onClick={handleLogout} className="btn btn-secondary btn-sm">
-                Log out
+                <LogOut size={14} />
+                <span>Log out</span>
               </button>
             </>
           ) : (
             <Link href="/login" className="btn btn-primary btn-sm">
-              Log in
+              <LogIn size={14} />
+              <span>Log in</span>
             </Link>
           )}
         </div>

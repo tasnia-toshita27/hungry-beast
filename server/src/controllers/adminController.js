@@ -3,7 +3,9 @@ const foodRepository = require('../repositories/foodRepository');
 const orderRepository = require('../repositories/orderRepository');
 const offerRepository = require('../repositories/offerRepository');
 const paymentRepository = require('../repositories/paymentRepository');
+const reportRepository = require('../repositories/reportRepository');
 const offerService = require('../services/offerService');
+const aiAssistantService = require('../services/aiAssistantService');
 const realtimeService = require('../services/realtimeService');
 
 const ALLOWED_ROLES = ['customer', 'restaurant_owner', 'rider', 'admin'];
@@ -25,26 +27,44 @@ const STATUS_NOTES = {
 
 async function getDashboard(req, res, next) {
   try {
-    const [users, restaurants, foods, orders, offers, payments] = await Promise.all([
+    const [users, restaurants, foods, orders, offers, payments, reports] = await Promise.all([
       userRepository.findAll(),
       foodRepository.findAllRestaurants(),
       foodRepository.findAll(),
       orderRepository.findAll(),
       offerRepository.findAll(),
       paymentRepository.findAll(),
+      reportRepository.findAll(),
     ]);
 
-    const userNameMap = new Map(users.map((u) => [u._id, u.name]));
+    const userMap = new Map(users.map((u) => [u._id, u]));
     const orderNumberMap = new Map(orders.map((o) => [o._id, o.orderNumber]));
+
+    const paidOrders = orders.filter((o) => o.paymentStatus === 'paid' || o.status === 'delivered');
 
     const enrichedRestaurants = await Promise.all(
       restaurants.map(async (r) => {
         const activeOrders = await orderRepository.findActiveProcessingByRestaurant(r._id);
+        const restFoods = foods.filter((f) => f.restaurantId === r._id);
+        const restFoodIds = new Set(restFoods.map((f) => f._id));
+        let revenue = 0;
+        let unitsSold = 0;
+        for (const o of paidOrders) {
+          for (const item of o.items) {
+            if (item.restaurantId === r._id || restFoodIds.has(item.foodId)) {
+              revenue += (Number(item.price) || 0) * (Number(item.quantity) || 1);
+              unitsSold += Number(item.quantity) || 1;
+            }
+          }
+        }
         return {
           ...r,
-          ownerName: userNameMap.get(r.ownerId) || 'Unassigned',
-          dishCount: foods.filter((f) => f.restaurantId === r._id).length,
+          ownerName: userMap.get(r.ownerId)?.name || 'Unassigned',
+          ownerBlocked: Boolean(userMap.get(r.ownerId)?.isBlocked),
+          dishCount: restFoods.length,
           activeOrdersCount: activeOrders.length,
+          revenue,
+          unitsSold,
         };
       })
     );
@@ -52,18 +72,43 @@ async function getDashboard(req, res, next) {
     const enrichedPayments = payments.map((p) => ({
       ...p,
       orderNumber: orderNumberMap.get(p.orderId) || p.orderId,
-      customerName: userNameMap.get(p.customerId) || 'Customer',
+      customerName: userMap.get(p.customerId)?.name || 'Customer',
     }));
+
+    const enrichedReports = reports.map((rep) => {
+      const targetUser = userMap.get(rep.targetUserId);
+      return {
+        ...rep,
+        targetBlocked: Boolean(targetUser?.isBlocked),
+      };
+    });
 
     const roleCounts = users.reduce((acc, u) => {
       acc[u.role] = (acc[u.role] || 0) + 1;
       return acc;
     }, {});
 
-    const totalRevenue = orders
-      .filter((o) => o.paymentStatus === 'paid' || o.status === 'delivered')
-      .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+    const statusCounts = ALLOWED_ORDER_STATUSES.map((status) => ({
+      status,
+      count: orders.filter((o) => o.status === status).length,
+    }));
 
+    const categoryStats = [...new Set(foods.map((f) => f.category))].map((category) => {
+      const catFoodIds = new Set(foods.filter((f) => f.category === category).map((f) => f._id));
+      let revenue = 0;
+      let units = 0;
+      for (const o of paidOrders) {
+        for (const item of o.items) {
+          if (catFoodIds.has(item.foodId)) {
+            revenue += (Number(item.price) || 0) * (Number(item.quantity) || 1);
+            units += Number(item.quantity) || 1;
+          }
+        }
+      }
+      return { category, dishCount: catFoodIds.size, revenue, units };
+    });
+
+    const totalRevenue = paidOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
     const activeOrdersCount = orders.filter((o) => o.status !== 'delivered').length;
     const outOfStockCount = foods.filter((f) => (Number(f.stock) || 0) <= 0 || !f.isAvailable).length;
     const now = Date.now();
@@ -71,10 +116,18 @@ async function getDashboard(req, res, next) {
       (o) => o.isActive && new Date(o.expiresAt).getTime() > now
     ).length;
     const openRestaurantsCount = restaurants.filter((r) => r.isOpen).length;
+    const openReportsCount = reports.filter((r) => r.status === 'open').length;
+    const blockedUsersCount = users.filter((u) => u.isBlocked).length;
+
+    const aiSummary = await aiAssistantService.askAssistant({
+      user: req.user,
+      message: 'Give me a full executive summary of the platform, sales, riders, restaurants, and issues',
+    });
 
     return res.json({
       stats: {
         totalUsers: users.length,
+        blockedUsersCount,
         roleCounts,
         totalRestaurants: restaurants.length,
         openRestaurantsCount,
@@ -86,12 +139,32 @@ async function getDashboard(req, res, next) {
         totalOffers: offers.length,
         activeOffersCount,
         totalPayments: payments.length,
+        openReportsCount,
+        totalReports: reports.length,
       },
+      charts: {
+        revenueByRestaurant: enrichedRestaurants.map((r) => ({
+          id: r._id,
+          name: r.name,
+          revenue: r.revenue,
+          unitsSold: r.unitsSold,
+          dishCount: r.dishCount,
+          isOpen: r.isOpen,
+        })),
+        orderStatusDistribution: statusCounts,
+        categoryPerformance: categoryStats,
+        paymentHealth: {
+          paid: payments.filter((p) => p.status === 'paid').length,
+          failed: payments.filter((p) => p.status !== 'paid').length,
+        },
+      },
+      aiSummary,
       users,
       restaurants: enrichedRestaurants,
       orders,
       offers,
       payments: enrichedPayments,
+      reports: enrichedReports,
     });
   } catch (error) {
     return next(error);
@@ -120,9 +193,106 @@ async function updateUserRole(req, res, next) {
   }
 }
 
+async function updateUserStatus(req, res, next) {
+  try {
+    const { isBlocked, reason = '' } = req.body;
+    if (req.params.id === req.user._id && Boolean(isBlocked)) {
+      return res.status(400).json({ message: 'You cannot block or deactivate your own admin account.' });
+    }
+
+    const target = await userRepository.findById(req.params.id);
+    if (!target) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    const updated = await userRepository.setBlockedStatus(
+      req.params.id,
+      Boolean(isBlocked),
+      reason || 'Suspended by platform administrator'
+    );
+
+    if (updated.role === 'rider') {
+      realtimeService.broadcast('rider_updated', { rider: updated });
+    }
+
+    return res.json({
+      user: updated,
+      message: updated.isBlocked
+        ? `${updated.name} (${updated.role.replace('_', ' ')}) has been deactivated/blocked.`
+        : `${updated.name} has been reactivated.`,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function handleReportAction(req, res, next) {
+  try {
+    const { action, adminNote = '' } = req.body;
+    const report = await reportRepository.findById(req.params.id);
+    if (!report) {
+      return res.status(404).json({ message: 'Report not found.' });
+    }
+
+    let actionTaken = '';
+    let nextStatus = 'resolved';
+    let affectedUser = null;
+
+    if (action === 'block_target') {
+      if (!report.targetUserId) {
+        return res.status(400).json({ message: 'No user account is linked to this report target.' });
+      }
+      if (report.targetUserId === req.user._id) {
+        return res.status(400).json({ message: 'You cannot block your own admin account.' });
+      }
+      const blockReason =
+        adminNote.trim() || `Account suspended following report (${report.category}): ${report.description}`;
+      affectedUser = await userRepository.setBlockedStatus(report.targetUserId, true, blockReason);
+
+      const labelMap = {
+        rider: `Deactivated rider ${report.targetName}`,
+        restaurant: `Closed owner access for ${report.targetName}`,
+        customer: `Blocked customer ${report.targetName}`,
+      };
+      actionTaken = labelMap[report.targetType] || `Blocked ${report.targetName}`;
+      nextStatus = 'resolved';
+
+      if (affectedUser?.role === 'rider') {
+        realtimeService.broadcast('rider_updated', { rider: affectedUser });
+      }
+    } else if (action === 'dismiss') {
+      actionTaken = 'Dismissed after admin review';
+      nextStatus = 'dismissed';
+    } else if (action === 'resolve') {
+      actionTaken = 'Resolved with warning/note';
+      nextStatus = 'resolved';
+    } else {
+      return res.status(400).json({ message: 'Invalid action. Use block_target, resolve, or dismiss.' });
+    }
+
+    const updatedReport = await reportRepository.update(report._id, {
+      status: nextStatus,
+      adminNote: String(adminNote || '').trim(),
+      actionTaken,
+      resolvedBy: req.user.name,
+      resolvedAt: new Date().toISOString(),
+    });
+
+    realtimeService.broadcast('report_updated', { report: updatedReport });
+
+    return res.json({
+      report: updatedReport,
+      user: affectedUser,
+      message: actionTaken,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function createRestaurant(req, res, next) {
   try {
-    const { name, cuisine, address, ownerId } = req.body;
+    const { name, cuisine, address, ownerId, lat, lng } = req.body;
     if (!name || !String(name).trim() || !address || !String(address).trim()) {
       return res.status(400).json({ message: 'Restaurant name and address are required.' });
     }
@@ -138,6 +308,8 @@ async function createRestaurant(req, res, next) {
       cuisine,
       address,
       ownerId: defaultOwner._id,
+      lat,
+      lng,
     });
 
     return res.status(201).json({
@@ -146,6 +318,8 @@ async function createRestaurant(req, res, next) {
         ownerName: defaultOwner.name,
         dishCount: 0,
         activeOrdersCount: 0,
+        revenue: 0,
+        unitsSold: 0,
       },
     });
   } catch (error) {
@@ -161,7 +335,6 @@ async function updateRestaurant(req, res, next) {
       return res.status(404).json({ message: 'Restaurant not found.' });
     }
 
-    // Block closing a restaurant while any paid order is still being processed
     if (req.body.isOpen === false) {
       const activeOrders = await orderRepository.findActiveProcessingByRestaurant(existing._id);
       if (activeOrders.length > 0) {
@@ -252,6 +425,8 @@ async function updateOrderStatus(req, res, next) {
 module.exports = {
   getDashboard,
   updateUserRole,
+  updateUserStatus,
+  handleReportAction,
   createRestaurant,
   updateRestaurant,
   createOffer,

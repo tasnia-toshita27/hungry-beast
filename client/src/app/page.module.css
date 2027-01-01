@@ -1,38 +1,97 @@
 .hero {
-  padding: 28px 0 36px;
+  display: grid;
+  grid-template-columns: 1.15fr 0.95fr;
+  gap: 44px;
+  align-items: center;
+  padding: 24px 0 44px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 32px;
+  margin-bottom: 38px;
 }
 
 .eyebrow {
-  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
   font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--accent);
-  margin-bottom: 10px;
+  color: var(--text);
+  margin-bottom: 16px;
+}
+
+.liveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulseDot 2s infinite;
+}
+
+@keyframes pulseDot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(217, 93, 57, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(217, 93, 57, 0);
+  }
 }
 
 .heroTitle {
-  margin: 0 0 12px;
-  font-size: clamp(2rem, 4vw, 2.8rem);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  max-width: 660px;
+  margin: 0 0 14px;
+  font-size: clamp(2.15rem, 4.2vw, 3.1rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+.heroAccent {
+  color: var(--accent);
 }
 
 .heroSubtitle {
-  margin: 0 0 24px;
+  margin: 0 0 26px;
   color: var(--text-muted);
-  max-width: 540px;
-  font-size: 1rem;
+  max-width: 500px;
+  font-size: 0.98rem;
+  line-height: 1.65;
 }
 
 .searchForm {
   display: flex;
-  gap: 10px;
-  max-width: 540px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  max-width: 520px;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.searchForm:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(217, 93, 57, 0.12);
+}
+
+.searchIcon {
+  margin-left: 10px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.searchInput {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 8px 6px;
+  color: var(--text);
+  font-size: 0.94rem;
 }
 
 .chips {
@@ -43,15 +102,18 @@
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 7px 14px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-muted);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color var(--transition), border-color var(--transition),
-    color var(--transition);
+  transition: all var(--transition);
 }
 
 .chip:hover {
@@ -69,8 +131,214 @@
   color: #ffffff;
 }
 
+.trustRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 22px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.trustItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Animated Food Hero Stage */
+.heroVisual {
+  position: relative;
+  min-height: 390px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.heroHalo {
+  position: absolute;
+  width: 310px;
+  height: 310px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(217, 93, 57, 0.16) 0%, rgba(217, 93, 57, 0) 70%);
+  animation: breathe 5.5s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+.mainDishCard {
+  position: relative;
+  z-index: 2;
+  width: 248px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  animation: floatMain 5.5s ease-in-out infinite;
+}
+
+.mainDishImg {
+  width: 100%;
+  height: 188px;
+  object-fit: cover;
+}
+
+.mainDishInfo {
+  padding: 12px 14px;
+}
+
+.mainDishName {
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 3px;
+}
+
+.mainDishMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.orbitCardTop {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 8px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+  animation: floatTop 4.8s ease-in-out infinite;
+}
+
+.orbitCardBottom {
+  position: absolute;
+  bottom: 14px;
+  left: 4px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 8px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+  animation: floatBottom 6s ease-in-out infinite;
+}
+
+.orbitThumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.orbitTitle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.orbitSub {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.floatingPill {
+  position: absolute;
+  top: 28px;
+  left: 14px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: #141414;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+  animation: floatPill 5s ease-in-out infinite;
+}
+
+@keyframes floatMain {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes floatTop {
+  0%,
+  100% {
+    transform: translateY(0px) translateX(0px);
+  }
+  50% {
+    transform: translateY(-10px) translateX(-4px);
+  }
+}
+
+@keyframes floatBottom {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(8px);
+  }
+}
+
+@keyframes floatPill {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liveDot,
+  .heroHalo,
+  .mainDishCard,
+  .orbitCardTop,
+  .orbitCardBottom,
+  .floatingPill {
+    animation: none;
+  }
+}
+
+/* Promo Section */
 .promoSection {
-  margin-bottom: 40px;
+  margin-bottom: 42px;
 }
 
 .promoHeader {
@@ -83,13 +351,16 @@
 
 .promoHeader h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.12rem;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .promoSub {
-  font-size: 0.84rem;
+  font-size: 0.83rem;
   color: var(--text-muted);
 }
 
@@ -110,12 +381,15 @@
   border-radius: var(--radius-md);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--transition), transform var(--transition);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--transition), transform var(--transition),
+    box-shadow var(--transition);
 }
 
 .promoCard:hover {
   border-color: var(--border-strong);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
 }
 
 .promoCardUrgent {
@@ -148,13 +422,15 @@
 }
 
 .promoUrgentTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--accent);
   color: #ffffff;
   font-size: 0.72rem;
   font-weight: 600;
-  letter-spacing: 0.01em;
 }
 
 .promoRankTag {
@@ -176,7 +452,7 @@
 
 .promoDesc {
   margin: 2px 0 0;
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   color: var(--text-muted);
 }
 
@@ -191,6 +467,9 @@
 }
 
 .promoCountdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -200,11 +479,23 @@
 }
 
 .promoCopyHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--text-muted);
   font-weight: 500;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
+  .hero {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .heroVisual {
+    min-height: 320px;
+  }
+
   .promoGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -213,9 +504,19 @@
 @media (max-width: 720px) {
   .searchForm {
     flex-direction: column;
+    align-items: stretch;
+  }
+
+  .searchIcon {
+    display: none;
   }
 
   .promoGrid {
     grid-template-columns: 1fr;
+  }
+
+  .orbitCardTop,
+  .orbitCardBottom {
+    display: none;
   }
 }

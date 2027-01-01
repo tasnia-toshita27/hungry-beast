@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ExternalLink, Flag, MapPin, Plus, RefreshCw, Star } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useRealtimeEvents } from '@/lib/useRealtimeEvents';
 import { useAuth } from '@/context/AuthContext';
 import PromoManager from '@/components/PromoManager';
+import ReportIssueModal from '@/components/ReportIssueModal';
+import { buildGoogleMapsDirectionsUrl } from '@/lib/geo';
 import { formatCurrency, formatDateTime, formatOrderStatus } from '@/lib/format';
 import styles from './owner.module.css';
 
@@ -55,6 +58,7 @@ export default function OwnerDashboardPage() {
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [savingForm, setSavingForm] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [reportTarget, setReportTarget] = useState(null);
 
   async function loadDashboard() {
     setLoading(true);
@@ -600,6 +604,33 @@ export default function OwnerDashboardPage() {
                           Note: {order.deliveryAddress.notes}
                         </div>
                       )}
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
+                        {order.deliveryAddress.lat && order.deliveryAddress.lng && (
+                          <a
+                            href={buildGoogleMapsDirectionsUrl(null, order.deliveryAddress)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-secondary btn-sm"
+                          >
+                            <MapPin size={13} /> Customer GPS Pin <ExternalLink size={12} />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReportTarget({
+                              orderId: order._id,
+                              orderNumber: order.orderNumber,
+                              targetType: 'customer',
+                              targetId: order.customerId,
+                              targetName: order.deliveryAddress.fullName,
+                            })
+                          }
+                          className="btn btn-danger btn-sm"
+                        >
+                          <Flag size={13} /> Report Customer
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1059,9 +1090,15 @@ export default function OwnerDashboardPage() {
                     {formatDateTime(review.createdAt)}
                   </span>
                 </div>
-                <div className={styles.stars} aria-label={`${review.rating} out of 5 stars`}>
-                  {'★'.repeat(review.rating)}
-                  {'☆'.repeat(5 - review.rating)}
+                <div className={styles.stars} style={{ display: 'inline-flex', gap: '2px' }} aria-label={`${review.rating} out of 5 stars`}>
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star
+                      key={s}
+                      size={14}
+                      fill={s <= review.rating ? 'var(--accent)' : 'none'}
+                      color={s <= review.rating ? 'var(--accent)' : 'var(--border-strong)'}
+                    />
+                  ))}
                 </div>
                 {review.comment && (
                   <p style={{ margin: '6px 0 0', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
@@ -1073,6 +1110,17 @@ export default function OwnerDashboardPage() {
           )}
         </section>
       )}
+
+      <ReportIssueModal
+        open={Boolean(reportTarget)}
+        onClose={() => setReportTarget(null)}
+        orderId={reportTarget?.orderId}
+        orderNumber={reportTarget?.orderNumber}
+        targetType={reportTarget?.targetType}
+        targetId={reportTarget?.targetId}
+        targetName={reportTarget?.targetName}
+        onSubmitted={(msg) => flashNotice(msg)}
+      />
     </div>
   );
 }

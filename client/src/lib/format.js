@@ -57,8 +57,12 @@ export function isPromoEndingSoon(expiresAt, nowMs = Date.now()) {
 
 export function formatPaymentMethod(method) {
   const map = {
-    demo_card: 'Demo Card',
-    demo_wallet: 'Demo Mobile Wallet',
+    bkash: 'bKash (SSLCommerz Sandbox)',
+    nagad: 'Nagad (SSLCommerz Sandbox)',
+    card: 'Card (SSLCommerz Sandbox)',
+    sslcommerz: 'SSLCommerz Hosted Sandbox',
+    demo_card: 'Card (Demo)',
+    demo_wallet: 'Mobile Wallet (Demo)',
     cod: 'Cash on Delivery',
   };
   return map[method] || 'Not selected';

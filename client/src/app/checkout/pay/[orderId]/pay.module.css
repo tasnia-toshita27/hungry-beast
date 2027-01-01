@@ -1,53 +1,170 @@
 .layout {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1.25fr 0.95fr;
   gap: 28px;
   align-items: start;
 }
 
-.methodList {
+.gatewayCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.gatewayHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
+  background: #141414;
+  color: #ffffff;
+}
+
+.gatewayBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gatewayTitle {
+  font-weight: 600;
+  font-size: 0.96rem;
+  letter-spacing: -0.01em;
+}
+
+.gatewaySub {
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.secureBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.gatewayBody {
+  padding: 22px;
+}
+
+.methodTabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.methodTab {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 24px;
-}
-
-.methodOption {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 8px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
   cursor: pointer;
-  transition: border-color var(--transition), background-color var(--transition);
+  transition: all var(--transition);
 }
 
-.methodOption:hover {
+.methodTab:hover {
   border-color: var(--text);
+  color: var(--text);
 }
 
-.methodSelected {
+.methodTabActive {
   border-color: var(--accent);
   background: var(--accent-soft);
+  color: var(--text);
 }
 
-.methodTitle {
-  font-weight: 600;
-  font-size: 0.94rem;
-  margin-bottom: 2px;
+.bkashActive {
+  border-color: #d12053;
+  background: #fdf2f5;
+  color: #b01844;
 }
 
-.methodDesc {
-  font-size: 0.84rem;
+.nagadActive {
+  border-color: #e84e1b;
+  background: #fff4ef;
+  color: #c53c10;
+}
+
+.stepBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  font-size: 0.78rem;
   color: var(--text-muted);
 }
 
-.simButtons {
+.stepChip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.stepChipActive {
+  background: var(--text);
+  border-color: var(--text);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.stepChipDone {
+  background: var(--success-soft);
+  border-color: #bfe0d1;
+  color: var(--success);
+  font-weight: 500;
+}
+
+.otpBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #f2dfa8;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.85rem;
+  margin-bottom: 16px;
+}
+
+.otpCode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text);
+}
+
+.cardGrid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+.actionRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
 }
 
 .summaryRow {
@@ -70,19 +187,28 @@
 
 .receiptBox {
   margin-top: 16px;
-  padding: 14px;
+  padding: 16px;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: 0.86rem;
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 860px) {
   .layout {
     grid-template-columns: 1fr;
   }
 
-  .simButtons {
+  .methodTabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .cardGrid {
     grid-template-columns: 1fr;
   }
 }
